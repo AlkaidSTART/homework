@@ -14,6 +14,7 @@ const VIEW_LABELS: Record<ViewId, string> = {
   library: "个人资料库与原文引用",
   assessment: "自适应模拟测评",
   report: "学习进展报告",
+  user: "用户中心与学习偏好",
 };
 
 export function createLanguageModel(config: LLMModelConfig): LanguageModel {

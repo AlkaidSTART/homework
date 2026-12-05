@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
+import { getViewByPathname, NAV_GROUPS, ROUTE_BY_ID } from "@/lib/routes";
 import type { ViewId } from "@/lib/types";
 import { useUIStore, useWorkspaceStore } from "@/store";
 import { AgentPanel } from "./agent-panel";
 import { pageVariants, SPRING_SNAPPY } from "./motion-primitives";
 import { CommandPalette, NotificationPopover, SettingsModal } from "./overlays";
-import { Icon, type IconName } from "./ui-icon";
+import { Icon } from "./ui-icon";
 import {
   AssessmentView,
   DiagnosisView,
@@ -16,50 +19,17 @@ import {
   TutorView,
 } from "./views/learning-views";
 import { PlanView, TodayView } from "./views/today-plan-views";
-
-type NavItem = {
-  id: ViewId;
-  label: string;
-  icon: IconName;
-};
-
-const PAGE_META: Record<ViewId, { label: string; group: string }> = {
-  today: { label: "今日学习", group: "学习闭环" },
-  plan: { label: "学习计划", group: "学习闭环" },
-  diagnosis: { label: "学习诊断", group: "学习闭环" },
-  tutor: { label: "AI 辅导", group: "学习闭环" },
-  library: { label: "资料库", group: "知识工具" },
-  assessment: { label: "模拟测评", group: "知识工具" },
-  report: { label: "学习报告", group: "知识工具" },
-};
-
-const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
-  {
-    label: "学习闭环",
-    items: [
-      { id: "today", label: "今日学习", icon: "home" },
-      { id: "plan", label: "学习计划", icon: "map" },
-      { id: "diagnosis", label: "学习诊断", icon: "scan" },
-      { id: "tutor", label: "AI 辅导", icon: "message" },
-    ],
-  },
-  {
-    label: "知识工具",
-    items: [
-      { id: "library", label: "资料库", icon: "book" },
-      { id: "assessment", label: "模拟测评", icon: "target" },
-      { id: "report", label: "学习报告", icon: "chart" },
-    ],
-  },
-];
+import { UserCenterView } from "./views/user-center-view";
 
 const SHELL_CLASS =
-  "relative grid h-dvh w-full overflow-hidden bg-[radial-gradient(circle_at_30%_0%,rgba(199,238,122,0.12),transparent_40%),var(--canvas)] transition-[grid-template-columns] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
+  "relative grid h-dvh w-full overflow-hidden bg-canvas transition-[grid-template-columns] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
 
 const SIDEBAR_CLASS =
-  "relative z-[5] flex h-dvh flex-col overflow-hidden border-r border-[var(--line)] bg-[#fbfcf9] px-3.5 pt-5 pb-3.5 text-ink";
+  "relative z-[5] flex h-dvh flex-col overflow-hidden border-r border-[var(--line)] bg-[#f6f7f3] px-3 pt-5 pb-3.5 text-ink";
 
-export default function StudyWorkspace() {
+export default function StudyWorkspace({ initialView }: { initialView?: ViewId } = {}) {
+  const router = useRouter();
+  const pathname = usePathname();
   const currentView = useUIStore((s) => s.currentView);
   const toast = useUIStore((s) => s.toast);
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
@@ -107,9 +77,57 @@ export default function StudyWorkspace() {
   const saveSettings = useWorkspaceStore((s) => s.saveSettings);
   const resetWorkspace = useWorkspaceStore((s) => s.resetWorkspace);
 
+  const prevPathnameRef = useRef(pathname);
+
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  useEffect(() => {
+    if (initialView && useUIStore.getState().currentView !== initialView) {
+      navigate(initialView);
+    }
+  }, [initialView, navigate]);
+
+  useEffect(() => {
+    const routeView = getViewByPathname(pathname);
+    const prevRouteView = getViewByPathname(prevPathnameRef.current);
+    prevPathnameRef.current = pathname;
+
+    if (routeView) {
+      if (useUIStore.getState().currentView !== routeView) {
+        navigate(routeView);
+      }
+    } else if (prevRouteView === "user" && useUIStore.getState().currentView === "user") {
+      navigate("today");
+    }
+  }, [pathname, navigate]);
+
+  const handleNavigate = useCallback(
+    (view: ViewId) => {
+      navigate(view);
+      const targetPath = ROUTE_BY_ID[view].path;
+      if (pathname !== targetPath) {
+        router.push(targetPath);
+      }
+    },
+    [navigate, pathname, router],
+  );
+
+  const handleOpenMaterialCitation = useCallback(
+    (materialId?: string) => {
+      openMaterialCitation(materialId);
+      const targetPath = ROUTE_BY_ID.library.path;
+      if (pathname !== targetPath) {
+        router.push(targetPath);
+      }
+    },
+    [openMaterialCitation, pathname, router],
+  );
+
+  const activeView: ViewId =
+    getViewByPathname(pathname) ??
+    (currentView === "user" && pathname === "/" ? (initialView ?? "today") : currentView);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -129,7 +147,7 @@ export default function StudyWorkspace() {
 
   const askAgent = (prompt: string) => {
     setAgentPanelOpen(true);
-    void sendChatMessage(prompt, currentView);
+    void sendChatMessage(prompt, activeView);
   };
 
   if (loading && !db) {
@@ -200,7 +218,7 @@ export default function StudyWorkspace() {
                 {group.label}
               </p>
               {group.items.map((item) => {
-                const isActive = currentView === item.id;
+                const isActive = activeView === item.id;
                 return (
                   <button
                     key={item.id}
@@ -213,7 +231,7 @@ export default function StudyWorkspace() {
                     title={item.label}
                     aria-label={item.label}
                     aria-current={isActive ? "page" : undefined}
-                    onClick={() => navigate(item.id)}
+                    onClick={() => handleNavigate(item.id)}
                   >
                     {isActive && (
                       <motion.span
@@ -244,6 +262,25 @@ export default function StudyWorkspace() {
               })}
             </div>
           ))}
+          <div className="flex flex-col gap-[2px]">
+            <p className="m-0 mb-1.5 ml-2.5 text-[11px] font-semibold text-muted-light">
+              系统配置
+            </p>
+            <Link
+              href="/models"
+              className="relative flex min-h-[38px] w-full items-center gap-[10px] rounded-[11px] px-2.5 text-left text-muted transition-colors duration-[160ms] hover:bg-[#f0f3ec] hover:text-ink"
+              title="大模型配置"
+              aria-label="大模型配置"
+            >
+              <span className="text-muted-light">
+                <Icon name="cpu" size={18} />
+              </span>
+              <span className="flex-1 text-[13.5px]">大模型配置</span>
+              <span className="rounded-[5px] border border-[#dce4d9] bg-[#f4f7f2] px-[5px] py-[1px] font-mono text-[9.5px] font-semibold text-muted">
+                SDK
+              </span>
+            </Link>
+          </div>
         </nav>
 
         <div className="relative z-[1] mt-auto rounded-[16px] border border-[#dde5d8] bg-[linear-gradient(160deg,#f4f8f1,#eef4ea)] p-3.5">
@@ -268,7 +305,7 @@ export default function StudyWorkspace() {
           <button
             type="button"
             className="mt-2.5 flex items-center gap-1 border-0 bg-transparent p-0 text-[11.5px] font-semibold text-emerald transition-colors duration-150 hover:text-forest"
-            onClick={() => navigate("plan")}
+            onClick={() => handleNavigate("plan")}
           >
             查看计划 <Icon name="arrowRight" size={13} />
           </button>
@@ -277,9 +314,12 @@ export default function StudyWorkspace() {
         <div className="relative z-[1] mt-3 flex items-center gap-2 border-t border-[var(--line)] pt-3">
           <button
             type="button"
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[#f0f3ec]"
-            onClick={() => navigate("report")}
-            aria-label="打开个人学习报告"
+            className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border-0 px-1.5 py-1 text-left transition-colors duration-150 ${
+              activeView === "user" ? "bg-[#e9f4ec]" : "bg-transparent hover:bg-[#f0f3ec]"
+            }`}
+            onClick={() => handleNavigate("user")}
+            aria-label="打开用户中心"
+            aria-current={activeView === "user" ? "page" : undefined}
           >
             <span className="grid h-8 w-8 flex-none place-items-center rounded-[10px] bg-[linear-gradient(145deg,#f3e5cd,#dfc9a5)] font-serif text-[14px] font-bold text-[#3f311f] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
               {db.profile.avatarChar}
@@ -308,11 +348,11 @@ export default function StudyWorkspace() {
       <main className="relative z-[2] flex h-dvh min-w-0 flex-col">
         <header className="relative z-20 flex h-14 flex-[0_0_56px] items-center justify-between border-b border-[var(--line)] bg-[rgba(251,252,249,0.84)] px-7 backdrop-blur-[16px]">
           <div className="flex items-center gap-2 text-[12.5px] text-muted-light">
-            <span>{PAGE_META[currentView].group}</span>
+            <span>{ROUTE_BY_ID[activeView].group}</span>
             <span className="opacity-50">
               <Icon name="chevronRight" size={13} />
             </span>
-            <strong className="font-semibold text-ink">{PAGE_META[currentView].label}</strong>
+            <strong className="font-semibold text-ink">{ROUTE_BY_ID[activeView].label}</strong>
           </div>
 
           <div className="relative flex items-center gap-2">
@@ -366,7 +406,7 @@ export default function StudyWorkspace() {
               notifications={db.notifications}
               onMarkRead={(id) => void markNotificationRead(id)}
               onMarkAllRead={() => void markAllNotificationsRead()}
-              onNavigate={navigate}
+              onNavigate={handleNavigate}
               onClose={() => setNotificationsOpen(false)}
             />
           </div>
@@ -375,21 +415,21 @@ export default function StudyWorkspace() {
         <div className="page-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth">
           <AnimatePresence mode="wait">
             <motion.div
-              key={currentView}
+              key={activeView}
               variants={pageVariants}
               initial="initial"
               animate="animate"
               exit="exit"
             >
-              {currentView === "today" && (
+              {activeView === "today" && (
                 <TodayView
                   db={db}
-                  onNavigate={navigate}
+                  onNavigate={handleNavigate}
                   onAskAgent={askAgent}
                   onToggleTodayTask={toggleTodayTask}
                 />
               )}
-              {currentView === "plan" && (
+              {activeView === "plan" && (
                 <PlanView
                   db={db}
                   notify={notify}
@@ -401,25 +441,25 @@ export default function StudyWorkspace() {
                   onAdjustPlan={adjustPlan}
                 />
               )}
-              {currentView === "diagnosis" && (
+              {activeView === "diagnosis" && (
                 <DiagnosisView
                   db={db}
                   overallMastery={overallMastery}
-                  onNavigate={navigate}
+                  onNavigate={handleNavigate}
                   onAskAgent={askAgent}
                   onSubmitQuickCheck={submitQuickCheck}
                 />
               )}
-              {currentView === "tutor" && (
+              {activeView === "tutor" && (
                 <TutorView
                   db={db}
                   notify={notify}
-                  onNavigate={navigate}
+                  onNavigate={handleNavigate}
                   onSubmitTutorCheck={submitTutorCheck}
                   onQueueReview={queueTutorReview}
                 />
               )}
-              {currentView === "library" && (
+              {activeView === "library" && (
                 <LibraryView
                   db={db}
                   initialSelectedId={selectedMaterialId}
@@ -428,16 +468,27 @@ export default function StudyWorkspace() {
                   onDeleteMaterial={deleteMaterial}
                 />
               )}
-              {currentView === "assessment" && (
+              {activeView === "assessment" && (
                 <AssessmentView
                   questions={questions}
-                  onNavigate={navigate}
+                  onNavigate={handleNavigate}
                   onAskAgent={askAgent}
                   onCompleteAssessment={completeAssessment}
                 />
               )}
-              {currentView === "report" && report && (
+              {activeView === "report" && report && (
                 <ReportView report={report} onAskAgent={askAgent} />
+              )}
+              {activeView === "user" && (
+                <UserCenterView
+                  key={`${db.profile.name}-${db.profile.levelLabel}-${db.goal.title}-${db.profile.weeklyHoursTarget}-${db.profile.explanationStyle}-${db.profile.remindersEnabled}`}
+                  db={db}
+                  overallMastery={overallMastery}
+                  notify={notify}
+                  onNavigate={handleNavigate}
+                  onSaveSettings={saveSettings}
+                  onResetDemo={resetWorkspace}
+                />
               )}
             </motion.div>
           </AnimatePresence>
@@ -446,13 +497,13 @@ export default function StudyWorkspace() {
 
       <AgentPanel
         open={agentPanelOpen}
-        currentView={currentView}
+        currentView={activeView}
         messages={db.messages}
         isStreaming={isStreaming}
-        onSend={(message) => void sendChatMessage(message, currentView)}
+        onSend={(message) => void sendChatMessage(message, activeView)}
         onFeedback={(messageId, feedback) => void submitChatFeedback(messageId, feedback)}
         onClear={() => void clearChat()}
-        onOpenCitation={openMaterialCitation}
+        onOpenCitation={handleOpenMaterialCitation}
         onCollapse={() => setAgentPanelOpen(false)}
       />
 
@@ -460,7 +511,7 @@ export default function StudyWorkspace() {
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         db={db}
-        onNavigate={navigate}
+        onNavigate={handleNavigate}
         onAskAgent={askAgent}
       />
 

@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Bell,
@@ -13,14 +14,18 @@ import {
   Clock,
   CodeXml,
   Copy,
+  Cpu,
   Download,
   Ellipsis,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Flame,
   Funnel,
   House,
   Info,
+  KeyRound,
   Layers,
   Lightbulb,
   Lock,
@@ -33,6 +38,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Paperclip,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -40,6 +46,7 @@ import {
   Search,
   Send,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Timer,
@@ -49,6 +56,7 @@ import {
   Upload,
   User,
   X,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 
@@ -64,6 +72,7 @@ export type IconName =
   | "search"
   | "bell"
   | "flame"
+  | "arrowLeft"
   | "arrowRight"
   | "arrowUpRight"
   | "play"
@@ -102,6 +111,13 @@ export type IconName =
   | "external"
   | "panelRightClose"
   | "panelRightOpen"
+  | "cpu"
+  | "key"
+  | "eye"
+  | "eyeOff"
+  | "pencil"
+  | "sliders"
+  | "zap"
   | "user";
 
 const ICON_MAP: Record<IconName, LucideIcon> = {
@@ -116,6 +132,7 @@ const ICON_MAP: Record<IconName, LucideIcon> = {
   search: Search,
   bell: Bell,
   flame: Flame,
+  arrowLeft: ArrowLeft,
   arrowRight: ArrowRight,
   arrowUpRight: ArrowUpRight,
   play: Play,
@@ -154,6 +171,13 @@ const ICON_MAP: Record<IconName, LucideIcon> = {
   external: ExternalLink,
   panelRightClose: PanelRightClose,
   panelRightOpen: PanelRightOpen,
+  cpu: Cpu,
+  key: KeyRound,
+  eye: Eye,
+  eyeOff: EyeOff,
+  pencil: Pencil,
+  sliders: SlidersHorizontal,
+  zap: Zap,
   user: User,
 };
 

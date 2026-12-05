@@ -554,6 +554,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
           assistantId?: string;
           citation?: string;
           citationMaterialId?: string;
+          modelLabel?: string;
           createdAt?: string;
           delta?: string;
           assistantMessage?: AgentMessage;
@@ -577,6 +578,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
                     body: "",
                     citation: payload.citation,
                     citationMaterialId: payload.citationMaterialId,
+                    modelLabel: payload.modelLabel,
                     feedback: null,
                     createdAt: payload.createdAt ?? timeLabel,
                   },

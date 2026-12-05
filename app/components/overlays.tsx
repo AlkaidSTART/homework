@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { NAV_COMMANDS } from "@/lib/routes";
 import type {
   LearnerProfile,
   LearningGoal,
@@ -12,17 +14,7 @@ import type {
   WorkspaceDatabase,
 } from "@/lib/types";
 import { SPRING_SNAPPY } from "./motion-primitives";
-import { Icon, type IconName } from "./ui-icon";
-
-const NAV_COMMANDS: { id: ViewId; label: string; icon: IconName; hint: string }[] = [
-  { id: "today", label: "今日学习工作台", icon: "home", hint: "页面" },
-  { id: "plan", label: "一周学习计划", icon: "map", hint: "页面" },
-  { id: "diagnosis", label: "学习诊断与掌握图谱", icon: "scan", hint: "页面" },
-  { id: "tutor", label: "AI 分步辅导", icon: "message", hint: "页面" },
-  { id: "library", label: "资料库与原文引用", icon: "book", hint: "页面" },
-  { id: "assessment", label: "自适应模拟测评", icon: "target", hint: "页面" },
-  { id: "report", label: "第 49 周学习报告", icon: "chart", hint: "页面" },
-];
+import { Icon } from "./ui-icon";
 
 const MODAL_BACKDROP_CLASS =
   "fixed inset-0 z-[60] grid place-items-center bg-[rgba(15,26,19,0.42)] p-6 backdrop-blur-[8px]";
@@ -156,6 +148,21 @@ export function CommandPalette({
                       <small className="ml-auto text-[11.5px] text-muted-light">{item.hint}</small>
                     </button>
                   ))}
+                  {(!q ||
+                    "大模型配置".includes(q) ||
+                    "model".includes(q) ||
+                    "llm".includes(q) ||
+                    "ai sdk".includes(q)) && (
+                    <Link
+                      href="/models"
+                      className={COMMAND_ITEM_CLASS}
+                      onClick={onClose}
+                    >
+                      <Icon name="cpu" size={16} />
+                      <span>大模型配置（Vercel AI SDK）</span>
+                      <small className="ml-auto text-[11.5px] text-muted-light">/models</small>
+                    </Link>
+                  )}
                 </>
               )}
 

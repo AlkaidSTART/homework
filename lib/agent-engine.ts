@@ -80,6 +80,7 @@ export function generateContextualReply(
     library: "个人知识资料库",
     assessment: "自适应模拟测评",
     report: "第 49 周学习报告",
+    user: "用户中心与学习偏好",
   };
 
   return {

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { AgentMessage, ViewId } from "@/lib/types";
@@ -14,6 +15,7 @@ const QUICK_PROMPTS: Record<ViewId, string[]> = {
   library: ["总结已上传资料的核心考点", "基于资料出 2 道题", "怎么映射进计划"],
   assessment: ["给我一个不剧透的提示", "解释必需与可选依赖区别", "复盘最近错题"],
   report: ["详细解读本周学习报告", "分析掌握度变化原因", "帮我制定下周计划"],
+  user: ["帮我调整每周学习时长目标", "哪种讲解风格最适合我", "总结我目前的薄弱环节"],
 };
 
 const VIEW_CONTEXT_TITLE: Record<ViewId, { title: string; step: string }> = {
@@ -24,6 +26,7 @@ const VIEW_CONTEXT_TITLE: Record<ViewId, { title: string; step: string }> = {
   library: { title: "知识库 · 原文引用索引", step: "RAG" },
   assessment: { title: "自适应测评 · 实时诊断", step: "CHECK" },
   report: { title: "第 49 周 · 进展复盘", step: "WEEK 49" },
+  user: { title: "用户中心 · 个人偏好", step: "PROFILE" },
 };
 
 export function AgentPanel({
@@ -131,8 +134,15 @@ export function AgentPanel({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: -4 }}
                   transition={{ duration: 0.16 }}
-                  className="absolute top-[36px] right-0 z-30 min-w-[144px] rounded-[12px] border border-[var(--line-strong)] bg-paper p-[5px] shadow-[0_14px_32px_rgba(15,26,19,0.14)]"
+                  className="absolute top-[36px] right-0 z-30 min-w-[156px] rounded-[12px] border border-[var(--line-strong)] bg-paper p-[5px] shadow-[0_14px_32px_rgba(15,26,19,0.14)]"
                 >
+                  <Link
+                    href="/models"
+                    className="flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-[#edf5ef] hover:text-forest"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <Icon name="cpu" size={14} /> 大模型配置
+                  </Link>
                   <button
                     type="button"
                     className="flex w-full items-center gap-2 rounded-[9px] border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-[#edf5ef] hover:text-forest"
@@ -211,6 +221,12 @@ export function AgentPanel({
                     </div>
                     {!isUser && message.body.length > 0 && (
                       <div className="flex w-full flex-wrap items-center gap-1.5">
+                        {message.modelLabel && (
+                          <span className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-[#e0e6dc] bg-[#f7f9f5] px-2 py-0.5 text-[10.5px] font-medium text-muted">
+                            <Icon name="cpu" size={11} />
+                            <span className="truncate">{message.modelLabel}</span>
+                          </span>
+                        )}
                         {message.citation && (
                           <motion.button
                             whileHover={{ y: -1 }}
