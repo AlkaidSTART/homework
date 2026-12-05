@@ -1,4 +1,7 @@
 import { NextResponse, connection } from "next/server";
+import type { LLMStoreData } from "@/lib/llm-types";
+import { AssessmentPostSchema, formatZodError } from "@/lib/schemas";
+import { assessmentGeneratorSkill, executeStructuredSkill } from "@/lib/skills";
 import {
   ASSESSMENT_QUESTIONS,
   classifyMastery,
@@ -7,6 +10,8 @@ import {
   mutateDb,
   readDb,
 } from "@/lib/store";
+import type { AssessmentQuestion } from "@/lib/types";
+import { computeReportData } from "@/lib/workspace-seed";
 
 export async function GET() {
   await connection();
@@ -19,13 +24,60 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {
-      answers: number[];
-      elapsedSeconds: number;
-    };
+    const raw = await request.json();
+    const parsed = AssessmentPostSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: formatZodError(parsed.error) },
+        { status: 400 },
+      );
+    }
 
-    const answers = Array.isArray(body.answers) ? body.answers : [];
-    const elapsedSeconds = Math.max(1, Number(body.elapsedSeconds) || 60);
+    const body = parsed.data;
+
+    // 动作 1：通过 assessment-generator Skill + Zod Schema 生成自适应测评题目
+    if (body.action === "generate") {
+      const db = await readDb();
+      const execution = await executeStructuredSkill(
+        assessmentGeneratorSkill,
+        {
+          db,
+          count: body.count,
+          focusKnowledgePointId: body.focusKnowledgePointId,
+        },
+        { llmStore: body.llmStore as LLMStoreData | undefined },
+      );
+
+      const baseTs = Date.now();
+      const questions: AssessmentQuestion[] = execution.data.questions.map((q, idx) => ({
+        id: `q-gen-${baseTs}-${idx}`,
+        type: q.type,
+        difficulty: q.difficulty,
+        knowledgePointId: q.knowledgePointId,
+        prompt: q.prompt,
+        options: q.options,
+        correct: Math.min(q.correct, q.options.length - 1),
+        explanation: q.explanation,
+      }));
+
+      return NextResponse.json(
+        {
+          focusSummary: execution.data.focusSummary,
+          questions,
+          modelLabel: execution.modelLabel,
+          skill: {
+            id: execution.skillId,
+            version: execution.skillVersion,
+            schemaValidated: execution.schemaValidated,
+          },
+        },
+        { status: 201 },
+      );
+    }
+
+    // 动作 2：提交测评作答并回写掌握度与证据链
+    const answers = body.answers;
+    const elapsedSeconds = Math.max(1, Math.round(body.elapsedSeconds));
 
     let score = 0;
     const perQuestion = ASSESSMENT_QUESTIONS.map((q, index) => {
@@ -35,7 +87,8 @@ export async function POST(request: Request) {
       return { question: q, chosen, correct };
     });
 
-    const masteryDelta = score === ASSESSMENT_QUESTIONS.length ? 8 : score >= 2 ? 5 : 2;
+    const masteryDelta =
+      score === ASSESSMENT_QUESTIONS.length ? 8 : score >= 2 ? 5 : 2;
 
     const { db, result } = await mutateDb((draft) => {
       const record = {
@@ -48,9 +101,10 @@ export async function POST(request: Request) {
       };
       draft.assessmentHistory.unshift(record);
 
-      // Update knowledge points based on answers
       for (const item of perQuestion) {
-        const kp = draft.knowledgePoints.find((p) => p.id === item.question.knowledgePointId);
+        const kp = draft.knowledgePoints.find(
+          (p) => p.id === item.question.knowledgePointId,
+        );
         if (kp) {
           kp.score = Math.min(100, Math.max(25, kp.score + (item.correct ? 4 : -1)));
           kp.confidence = Math.min(98, kp.confidence + 3);
@@ -60,13 +114,11 @@ export async function POST(request: Request) {
         }
       }
 
-      // Mark today's assessment task complete if present
       const todayExam = draft.todayTasks.find((t) => t.type === "测评");
       if (todayExam && !todayExam.completed) {
         todayExam.completed = true;
       }
 
-      // Append evidence
       draft.evidence.unshift({
         id: `ev-${Date.now()}`,
         knowledgePointId: "kp-di",
@@ -80,7 +132,6 @@ export async function POST(request: Request) {
         outcome: score >= 2 ? "pass" : "fail",
       });
 
-      // Update focus minutes
       draft.profile.todayFocusMinutes += Math.max(2, Math.round(elapsedSeconds / 60));
 
       draft.auditEvents.unshift({
@@ -96,13 +147,17 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       record: result,
+      masteryDelta,
+      assessmentHistory: db.assessmentHistory,
       overallMastery: computeOverallMastery(db.knowledgePoints),
       knowledgePoints: db.knowledgePoints,
       evidence: db.evidence,
       todayTasks: db.todayTasks,
       profile: db.profile,
+      auditEvents: db.auditEvents,
+      report: computeReportData(db),
     });
   } catch {
-    return NextResponse.json({ error: "测评提交失败" }, { status: 400 });
+    return NextResponse.json({ error: "测评请求处理失败" }, { status: 400 });
   }
 }

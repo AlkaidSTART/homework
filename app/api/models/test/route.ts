@@ -1,30 +1,35 @@
 import { NextResponse } from "next/server";
 import { testConfiguredLLM } from "@/lib/llm-provider";
-import type { LLMModelConfig, LLMProviderType } from "@/lib/llm-types";
+import type { LLMModelConfig } from "@/lib/llm-types";
+import { formatZodError, LLMModelTestSchema } from "@/lib/schemas";
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {
-      prompt?: string;
-      config?: LLMModelConfig;
-      draft?: {
-        name?: string;
-        provider: LLMProviderType;
-        modelId: string;
-        apiKey?: string;
-        baseURL?: string;
-        temperature?: number;
-        maxOutputTokens?: number;
-      };
-    };
+    const raw = await request.json();
+    const parsed = LLMModelTestSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: formatZodError(parsed.error) },
+        { status: 400 },
+      );
+    }
 
+    const body = parsed.data;
     const now = new Date().toISOString();
     const targetConfig: LLMModelConfig | null = body.config
       ? {
-          ...body.config,
+          id: body.config.id ?? "test",
+          name: body.config.name?.trim() || "测试模型",
+          provider: body.config.provider,
           modelId: body.config.modelId.trim(),
-          apiKey: body.config.apiKey?.trim() ?? "",
-          baseURL: body.config.baseURL?.trim() ?? "",
+          apiKey: body.config.apiKey.trim(),
+          baseURL: body.config.baseURL.trim(),
+          temperature: body.config.temperature,
+          maxOutputTokens: body.config.maxOutputTokens,
+          systemPrompt: body.config.systemPrompt,
+          enabled: body.config.enabled,
+          createdAt: body.config.createdAt ?? now,
+          updatedAt: body.config.updatedAt ?? now,
         }
       : body.draft
         ? {
@@ -32,10 +37,10 @@ export async function POST(request: Request) {
             name: body.draft.name?.trim() || "临时测试模型",
             provider: body.draft.provider,
             modelId: body.draft.modelId.trim(),
-            apiKey: body.draft.apiKey?.trim() ?? "",
-            baseURL: body.draft.baseURL?.trim() ?? "",
-            temperature: body.draft.temperature ?? 0.7,
-            maxOutputTokens: body.draft.maxOutputTokens ?? 256,
+            apiKey: body.draft.apiKey.trim(),
+            baseURL: body.draft.baseURL.trim(),
+            temperature: body.draft.temperature,
+            maxOutputTokens: body.draft.maxOutputTokens,
             enabled: true,
             createdAt: now,
             updatedAt: now,
