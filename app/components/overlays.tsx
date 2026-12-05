@@ -233,7 +233,7 @@ export function NotificationPopover({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="absolute top-12 right-[150px] z-[45] w-[340px] overflow-hidden rounded-[18px] border border-[var(--line-strong)] bg-paper shadow-[0_24px_52px_-12px_rgba(15,26,19,0.22)]"
+          className="absolute top-11 right-[104px] z-[45] w-[340px] overflow-hidden rounded-[18px] border border-[var(--line-strong)] bg-paper shadow-[0_24px_52px_-12px_rgba(15,26,19,0.2)]"
           initial={{ opacity: 0, y: -8, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.96 }}

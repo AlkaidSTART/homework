@@ -5,7 +5,8 @@ export type ViewId =
   | "tutor"
   | "library"
   | "assessment"
-  | "report";
+  | "report"
+  | "user";
 
 export type MasteryTone = "strong" | "weak" | "growing" | "new";
 export type MasteryStatus = "已掌握" | "薄弱" | "发展中" | "未评估";
@@ -129,6 +130,7 @@ export interface AgentMessage {
   body: string;
   citation?: string;
   citationMaterialId?: string;
+  modelLabel?: string;
   feedback?: "helpful" | "inaccurate" | null;
   createdAt: string;
 }

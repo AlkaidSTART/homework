@@ -65,24 +65,24 @@ export function PageHeader({
 }) {
   return (
     <motion.div
-      className="mb-6 flex items-end justify-between gap-6"
+      className="mb-5 flex flex-wrap items-end justify-between gap-4"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.36, ease: EASE_EDITORIAL }}
+      transition={{ duration: 0.32, ease: EASE_EDITORIAL }}
     >
       <div>
         <div className="eyebrow">
           <span />
           {eyebrow}
         </div>
-        <h1 className="m-0 text-[clamp(28px,2.7vw,36px)] leading-[1.2] font-[720] tracking-[-0.04em] text-ink">
+        <h1 className="m-0 text-[clamp(24px,2.4vw,30px)] leading-[1.22] font-bold tracking-[-0.03em] text-ink">
           {title}
         </h1>
-        <p className="mt-[9px] mb-0 max-w-[620px] text-[13.5px] leading-[1.65] text-muted">
+        <p className="mt-1.5 mb-0 max-w-[600px] text-[13px] leading-[1.6] text-muted">
           {description}
         </p>
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-[9px]">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </motion.div>
   );
 }

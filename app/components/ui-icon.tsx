@@ -47,6 +47,7 @@ import {
   TriangleAlert,
   Trophy,
   Upload,
+  User,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -100,7 +101,8 @@ export type IconName =
   | "trash"
   | "external"
   | "panelRightClose"
-  | "panelRightOpen";
+  | "panelRightOpen"
+  | "user";
 
 const ICON_MAP: Record<IconName, LucideIcon> = {
   home: House,
@@ -152,6 +154,7 @@ const ICON_MAP: Record<IconName, LucideIcon> = {
   external: ExternalLink,
   panelRightClose: PanelRightClose,
   panelRightOpen: PanelRightOpen,
+  user: User,
 };
 
 type IconProps = {
