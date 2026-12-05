@@ -26,11 +26,6 @@ export async function readDb(): Promise<WorkspaceDatabase> {
   try {
     const raw = await fs.readFile(DB_FILE, "utf8");
     const parsed = JSON.parse(raw) as WorkspaceDatabase;
-    if (Array.isArray(parsed.notifications)) {
-      parsed.notifications = parsed.notifications.filter(
-        (n) => (n.targetView as string) !== "plan",
-      );
-    }
     memoryFallback = parsed;
     return structuredClone(parsed);
   } catch {

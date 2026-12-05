@@ -1,5 +1,13 @@
 import { NextResponse, connection } from "next/server";
-import { classifyMastery, formatNowTime, mutateDb, readDb } from "@/lib/store";
+import { formatZodError, TutorPostSchema } from "@/lib/schemas";
+import {
+  classifyMastery,
+  computeOverallMastery,
+  formatNowTime,
+  mutateDb,
+  readDb,
+} from "@/lib/store";
+import { computeReportData } from "@/lib/workspace-seed";
 
 export async function GET() {
   await connection();
@@ -12,10 +20,16 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {
-      action: "check" | "queue_review" | "reset";
-      answer?: number;
-    };
+    const raw = await request.json();
+    const parsed = TutorPostSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: formatZodError(parsed.error) },
+        { status: 400 },
+      );
+    }
+
+    const body = parsed.data;
 
     const { db } = await mutateDb((draft) => {
       if (body.action === "reset") {
@@ -38,7 +52,7 @@ export async function POST(request: Request) {
       }
 
       if (body.action === "check") {
-        const answer = Number(body.answer);
+        const answer = body.answer;
         const isCorrect = answer === 2; // Setter 注入
         draft.tutor.understandingChecked = true;
         draft.tutor.understandingAnswer = answer;
@@ -69,8 +83,11 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       tutor: db.tutor,
+      overallMastery: computeOverallMastery(db.knowledgePoints),
       knowledgePoints: db.knowledgePoints,
       evidence: db.evidence,
+      auditEvents: db.auditEvents,
+      report: computeReportData(db),
     });
   } catch {
     return NextResponse.json({ error: "提交理解检查失败" }, { status: 400 });

@@ -44,6 +44,8 @@ export function AgentPanel({
   currentView,
   messages,
   isStreaming,
+  isHumanVerified = false,
+  onRequestVerify,
   onSend,
   onFeedback,
   onClear,
@@ -57,6 +59,8 @@ export function AgentPanel({
   currentView: ViewId;
   messages: AgentMessage[];
   isStreaming: boolean;
+  isHumanVerified?: boolean;
+  onRequestVerify?: () => void;
   onSend: (message: string) => void;
   onFeedback: (messageId: string, feedback: "helpful" | "inaccurate") => void;
   onClear: () => void;
@@ -543,9 +547,26 @@ export function AgentPanel({
                 <Icon name="send" size={14} />
               </motion.button>
             </div>
-            <p className="mt-1.5 mb-0 flex items-center justify-center gap-1 text-center text-[11px] text-muted">
-              <Icon name="sparkles" size={11} /> AI 生成内容仅供参考 · 重要结论请核对原文
-            </p>
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted">
+              <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                <Icon name="sparkles" size={11} className="flex-none" />
+                <span className="truncate">AI 生成内容仅供参考</span>
+              </span>
+              {isHumanVerified ? (
+                <span className="inline-flex flex-none items-center gap-1 font-medium text-emerald">
+                  <Icon name="unlock" size={11} /> 已通过人机验证
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onRequestVerify}
+                  className="inline-flex flex-none items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium text-muted transition-colors hover:text-emerald"
+                  title="点击完成简单加法验证，防止 AI 盗刷"
+                >
+                  <Icon name="lock" size={11} /> 对话前需加法验证
+                </button>
+              )}
+            </div>
           </form>
         </div>
       </aside>

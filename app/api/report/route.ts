@@ -1,48 +1,9 @@
 import { NextResponse, connection } from "next/server";
-import { computeOverallMastery, readDb } from "@/lib/store";
+import { readDb } from "@/lib/store";
+import { computeReportData } from "@/lib/workspace-seed";
 
 export async function GET() {
   await connection();
   const db = await readDb();
-
-  const totalTasks = db.todayTasks.length;
-  const completedTasks = db.todayTasks.filter((t) => t.completed).length;
-  const completionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-
-  const overallMastery = computeOverallMastery(db.knowledgePoints);
-  const previousEvaluated = db.knowledgePoints.filter((p) => p.previousScore > 0);
-  const previousOverall = previousEvaluated.length
-    ? Math.round(
-        previousEvaluated.reduce((sum, p) => sum + p.previousScore, 0) / previousEvaluated.length,
-      )
-    : 56;
-  const masteryDelta = overallMastery - previousOverall;
-
-  const totalMinutes = 232 + db.profile.todayFocusMinutes;
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-
-  const trendPoints = [
-    { label: "11/30", value: Math.max(48, previousOverall - 1), note: "初始诊断" },
-    { label: "12/1", value: previousOverall, note: "IoC 概念" },
-    { label: "12/2", value: previousOverall - 1, note: "注入混淆" },
-    { label: "12/3", value: previousOverall + 2, note: "讲义复盘" },
-    { label: "12/4", value: previousOverall + 1, note: "错题暴露" },
-    { label: "12/5", value: Math.round((previousOverall + overallMastery) / 2), note: "代码对比" },
-    { label: "今天", value: overallMastery, note: `当前掌握度 ${overallMastery}`, active: true },
-  ];
-
-  return NextResponse.json({
-    hours,
-    minutes,
-    completionRate,
-    completedTasks,
-    totalTasks,
-    overallMastery,
-    masteryDelta,
-    streakDays: db.profile.streakDays,
-    trendPoints,
-    knowledgeComparison: db.knowledgePoints.filter((p) => p.score > 0),
-    auditCount: db.auditEvents.length,
-  });
+  return NextResponse.json(computeReportData(db));
 }

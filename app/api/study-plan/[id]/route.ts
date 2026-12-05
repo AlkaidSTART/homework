@@ -1,6 +1,22 @@
-import { NextResponse } from "next/server";
-import { formatNowTime, mutateDb } from "@/lib/store";
+import { NextResponse, connection } from "next/server";
+import { formatZodError, StudyPlanPatchSchema } from "@/lib/schemas";
+import { formatNowTime, mutateDb, readDb } from "@/lib/store";
 import type { TodayTask } from "@/lib/types";
+import { computeReportData } from "@/lib/workspace-seed";
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  await connection();
+  const { id } = await context.params;
+  const db = await readDb();
+  const plan = (db.studyPlans ?? []).find((p) => p.id === id);
+  if (!plan) {
+    return NextResponse.json({ error: "未找到对应的学习计划" }, { status: 404 });
+  }
+  return NextResponse.json({ plan });
+}
 
 export async function PATCH(
   request: Request,
@@ -8,12 +24,16 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
-    const body = (await request.json()) as {
-      action?: "toggleTask" | "syncToToday";
-      stageId?: string;
-      taskId?: string;
-      completed?: boolean;
-    };
+    const raw = await request.json();
+    const parsed = StudyPlanPatchSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: formatZodError(parsed.error) },
+        { status: 400 },
+      );
+    }
+
+    const body = parsed.data;
 
     const { db, result } = await mutateDb((draft) => {
       const plans = draft.studyPlans ?? [];
@@ -51,10 +71,24 @@ export async function PATCH(
         }));
         draft.todayTasks = newTodayTasks;
         plan.updatedAt = formatNowTime();
+        draft.auditEvents.unshift({
+          id: `aud-sync-${Date.now()}`,
+          action: "study_plan.synced_to_today",
+          detail: `将计划「${plan.title}」的「${stage.title}」同步到今日学习（${newTodayTasks.length} 项任务）`,
+          ruleVersion: "plan-sync-v1.0",
+          createdAt: new Date().toISOString(),
+        });
         return { ok: true as const, plan, syncedCount: newTodayTasks.length };
       }
 
-      return { invalidAction: true as const };
+      if (body.action === "updateMeta") {
+        if (body.title !== undefined) plan.title = body.title;
+        if (body.goal !== undefined) plan.goal = body.goal;
+        plan.updatedAt = formatNowTime();
+        return { ok: true as const, plan };
+      }
+
+      return { notFound: true as const };
     });
 
     if ("notFound" in result) {
@@ -63,14 +97,12 @@ export async function PATCH(
     if ("taskNotFound" in result) {
       return NextResponse.json({ error: "未找到对应的阶段或任务" }, { status: 404 });
     }
-    if ("invalidAction" in result) {
-      return NextResponse.json({ error: "不支持的操作类型" }, { status: 400 });
-    }
 
     return NextResponse.json({
       plan: result.plan,
       studyPlans: db.studyPlans,
       todayTasks: db.todayTasks,
+      report: computeReportData(db),
       syncedCount: "syncedCount" in result ? result.syncedCount : undefined,
     });
   } catch {

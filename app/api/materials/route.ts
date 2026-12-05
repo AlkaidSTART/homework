@@ -1,40 +1,14 @@
 import { NextResponse, connection } from "next/server";
+import type { LLMStoreData } from "@/lib/llm-types";
+import { CreateMaterialsJsonSchema, formatZodError } from "@/lib/schemas";
+import { executeStructuredSkill, materialAnalyzerSkill } from "@/lib/skills";
 import { mutateDb, readDb } from "@/lib/store";
+import {
+  extractDocumentContent,
+  formatFileSize,
+  type RawDocumentInput,
+} from "@/lib/study-plan-engine";
 import type { StudyMaterial } from "@/lib/types";
-
-function extractConceptsFromFilename(name: string): {
-  concepts: string[];
-  quote: string;
-  quotePage: string;
-} {
-  const lower = name.toLowerCase();
-  if (lower.includes("aop") || lower.includes("代理")) {
-    return {
-      concepts: ["AOP 切面", "动态代理", "Pointcut 表达式", "事务管理"],
-      quote: "Spring AOP uses standard JDK dynamic proxies or CGLIB proxies to weave cross-cutting concerns cleanly.",
-      quotePage: "P. 14",
-    };
-  }
-  if (lower.includes("bean") || lower.includes("life") || lower.includes("生命")) {
-    return {
-      concepts: ["Bean 生命周期", "InitializingBean", "BeanPostProcessor", "销毁回调"],
-      quote: "BeanPostProcessor callbacks execute before and after initialization, enabling Spring's dependency injection and proxying.",
-      quotePage: "P. 23",
-    };
-  }
-  if (lower.includes("mvc") || lower.includes("controller") || lower.includes("web")) {
-    return {
-      concepts: ["DispatcherServlet", "Controller 装配", "Service 分层", "请求映射"],
-      quote: "Controllers should delegate business logic to injected Service beans rather than instantiating collaborators directly.",
-      quotePage: "P. 19",
-    };
-  }
-  return {
-    concepts: ["依赖注入", "Spring Boot 自动装配", "Bean 配置", "组件扫描"],
-    quote: "Prefer constructor injection for required collaborators so that every managed bean is initialized in a valid state.",
-    quotePage: "P. 11",
-  };
-}
 
 export async function GET() {
   await connection();
@@ -45,61 +19,100 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const contentType = request.headers.get("content-type") ?? "";
-    const uploadedMeta: Array<{ name: string; sizeBytes: number }> = [];
+    const documents: RawDocumentInput[] = [];
+    let clientLlmStore: LLMStoreData | undefined;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
+      const rawLlmStore = formData.get("llmStore");
+      if (typeof rawLlmStore === "string" && rawLlmStore.trim()) {
+        try {
+          clientLlmStore = JSON.parse(rawLlmStore) as LLMStoreData;
+        } catch {
+          // Ignore invalid llmStore payload
+        }
+      }
+
       const files = formData.getAll("files");
-      for (const entry of files) {
-        if (entry instanceof File) {
-          uploadedMeta.push({ name: entry.name, sizeBytes: entry.size });
+      for (const entry of files.slice(0, 4)) {
+        if (entry instanceof File && entry.name.trim()) {
+          documents.push(await extractDocumentContent(entry));
         }
       }
     } else {
-      const body = (await request.json()) as {
-        files?: Array<{ name: string; sizeBytes?: number }>;
-      };
-      for (const f of body.files ?? []) {
-        if (f.name?.trim()) {
-          uploadedMeta.push({ name: f.name.trim(), sizeBytes: f.sizeBytes ?? 145000 });
-        }
+      const raw = await request.json();
+      const parsed = CreateMaterialsJsonSchema.safeParse(raw);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: formatZodError(parsed.error) },
+          { status: 400 },
+        );
+      }
+      clientLlmStore = parsed.data.llmStore as LLMStoreData | undefined;
+      for (const f of parsed.data.files.slice(0, 4)) {
+        const format = f.name.split(".").pop()?.toUpperCase() || "FILE";
+        const content = f.content?.trim() ?? "";
+        const sizeBytes = f.sizeBytes || Buffer.byteLength(content, "utf8") || 145000;
+        documents.push({
+          name: f.name,
+          format,
+          sizeBytes,
+          sizeLabel: formatFileSize(sizeBytes),
+          content,
+        });
       }
     }
 
-    if (!uploadedMeta.length) {
+    if (!documents.length) {
       return NextResponse.json({ error: "请至少上传一份有效资料" }, { status: 400 });
     }
 
+    // 使用沉淀在代码中的 material-analyzer Skill + Zod Schema 解析每份资料
+    const analyzedList = await Promise.all(
+      documents.map((doc) =>
+        executeStructuredSkill(
+          materialAnalyzerSkill,
+          {
+            name: doc.name,
+            format: doc.format,
+            sizeBytes: doc.sizeBytes,
+            sizeLabel: doc.sizeLabel,
+            content: doc.content,
+          },
+          { llmStore: clientLlmStore },
+        ),
+      ),
+    );
+
     const { db, result } = await mutateDb((draft) => {
-      const created: StudyMaterial[] = uploadedMeta.slice(0, 4).map((file, index) => {
-        const ext = file.name.split(".").pop()?.toUpperCase() || "FILE";
-        const sizeLabel =
-          file.sizeBytes > 1024 * 1024
-            ? `${(file.sizeBytes / 1024 / 1024).toFixed(1)} MB`
-            : `${Math.max(12, Math.round(file.sizeBytes / 1024))} KB`;
-        const extracted = extractConceptsFromFilename(file.name);
-        const pageCount = Math.max(6, Math.min(64, Math.round(file.sizeBytes / 42000) + 12));
+      const baseTs = Date.now();
+      const created: StudyMaterial[] = documents.map((doc, index) => {
+        const analysis = analyzedList[index].data;
+        const pageCount = Math.max(
+          4,
+          Math.min(64, Math.round((doc.content.length || doc.sizeBytes / 4) / 500) + 4),
+        );
 
         return {
-          id: `mat-${Date.now()}-${index}`,
-          name: file.name,
-          format: ext,
-          size: sizeLabel,
-          pages: ext === "MD" ? `${pageCount} 段` : `${pageCount} 页`,
+          id: `mat-${baseTs}-${index}`,
+          name: doc.name,
+          format: doc.format,
+          size: doc.sizeLabel,
+          pages: doc.format === "MD" || doc.format === "TXT" ? `${pageCount} 段` : `${pageCount} 页`,
           uploadedAt: "刚刚",
           status: "ready",
-          coverage: 86 + (index % 10),
-          concepts: extracted.concepts,
-          quote: extracted.quote,
-          quotePage: extracted.quotePage,
+          coverage: analysis.coverage,
+          concepts: analysis.concepts,
+          quote: analysis.quote,
+          quotePage: analysis.quotePage,
         };
       });
 
       draft.materials = [...created, ...draft.materials];
       draft.notifications.unshift({
-        id: `noti-${Date.now()}`,
+        id: `noti-${baseTs}`,
         title: `资料解析完成 · ${created[0].name}`,
-        body: `已抽取 ${created[0].concepts.length} 个知识点并建立原文引用索引。`,
+        body: `已通过 ${materialAnalyzerSkill.id} Skill 抽取 ${created[0].concepts.length} 个知识点并建立原文引用索引。`,
         timeLabel: "刚刚",
         read: false,
         targetView: "library",
@@ -107,7 +120,18 @@ export async function POST(request: Request) {
       return created;
     });
 
-    return NextResponse.json({ created: result, materials: db.materials }, { status: 201 });
+    return NextResponse.json(
+      {
+        created: result,
+        materials: db.materials,
+        notifications: db.notifications,
+        skill: {
+          id: materialAnalyzerSkill.id,
+          version: materialAnalyzerSkill.version,
+        },
+      },
+      { status: 201 },
+    );
   } catch {
     return NextResponse.json({ error: "资料解析失败，请稍后重试" }, { status: 400 });
   }

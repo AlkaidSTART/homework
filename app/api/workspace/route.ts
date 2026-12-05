@@ -1,6 +1,13 @@
 import { NextResponse, connection } from "next/server";
-import { computeOverallMastery, mutateDb, readDb, resetDb } from "@/lib/store";
-import type { LearnerProfile } from "@/lib/types";
+import { formatZodError, WorkspacePatchSchema } from "@/lib/schemas";
+import {
+  ASSESSMENT_QUESTIONS,
+  computeOverallMastery,
+  mutateDb,
+  readDb,
+  resetDb,
+} from "@/lib/store";
+import { computeReportData } from "@/lib/workspace-seed";
 
 export async function GET() {
   await connection();
@@ -8,22 +15,31 @@ export async function GET() {
   return NextResponse.json({
     ...db,
     overallMastery: computeOverallMastery(db.knowledgePoints),
+    questions: ASSESSMENT_QUESTIONS,
+    report: computeReportData(db),
   });
 }
 
 export async function PATCH(request: Request) {
   try {
-    const body = (await request.json()) as {
-      action?: "reset" | "markAllNotificationsRead" | "markNotificationRead";
-      notificationId?: string;
-      profile?: Partial<LearnerProfile>;
-    };
+    const raw = await request.json();
+    const parsed = WorkspacePatchSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: formatZodError(parsed.error) },
+        { status: 400 },
+      );
+    }
+
+    const body = parsed.data;
 
     if (body.action === "reset") {
       const fresh = await resetDb();
       return NextResponse.json({
         ...fresh,
         overallMastery: computeOverallMastery(fresh.knowledgePoints),
+        questions: ASSESSMENT_QUESTIONS,
+        report: computeReportData(fresh),
       });
     }
 
@@ -44,8 +60,9 @@ export async function PATCH(request: Request) {
     return NextResponse.json({
       ...db,
       overallMastery: computeOverallMastery(db.knowledgePoints),
+      report: computeReportData(db),
     });
   } catch {
-    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    return NextResponse.json({ error: "请求体格式无效" }, { status: 400 });
   }
 }

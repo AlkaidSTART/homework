@@ -1,23 +1,25 @@
 import { NextResponse, connection } from "next/server";
+import type { LLMStoreData } from "@/lib/llm-types";
+import {
+  formatZodError,
+  StudyPlanCreateJsonSchema,
+  StudyPlanLevelSchema,
+} from "@/lib/schemas";
+import { studyPlanArchitectSkill } from "@/lib/skills";
+import { mutateDb, readDb } from "@/lib/store";
 import {
   extractDocumentContent,
   generateStudyPlan,
   type RawDocumentInput,
 } from "@/lib/study-plan-engine";
-import type { LLMStoreData } from "@/lib/llm-types";
-import { mutateDb, readDb } from "@/lib/store";
 import type { StudyMaterial, StudyPlanLevel } from "@/lib/types";
 
-const ALLOWED_LEVELS = new Set<StudyPlanLevel>(["零基础入门", "巩固进阶", "冲刺实战"]);
-
-function normalizeLevel(raw?: string | null): StudyPlanLevel {
-  if (raw && ALLOWED_LEVELS.has(raw as StudyPlanLevel)) {
-    return raw as StudyPlanLevel;
-  }
-  return "巩固进阶";
-}
-
-function normalizePositiveInt(raw: unknown, fallback: number, min: number, max: number): number {
+function normalizePositiveInt(
+  raw: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
   const num = Number(raw);
   if (!Number.isFinite(num)) return fallback;
   return Math.max(min, Math.min(max, Math.round(num)));
@@ -44,10 +46,14 @@ export async function POST(request: Request) {
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
-      goal = String(formData.get("goal") ?? "").trim();
+      goal = String(formData.get("goal") ?? "").trim().slice(0, 300);
       targetDays = normalizePositiveInt(formData.get("targetDays"), 7, 1, 90);
       dailyMinutes = normalizePositiveInt(formData.get("dailyMinutes"), 45, 15, 240);
-      level = normalizeLevel(String(formData.get("level") ?? ""));
+
+      const levelParsed = StudyPlanLevelSchema.safeParse(
+        String(formData.get("level") ?? ""),
+      );
+      level = levelParsed.success ? levelParsed.data : "巩固进阶";
 
       const rawLlmStore = formData.get("llmStore");
       if (typeof rawLlmStore === "string" && rawLlmStore.trim()) {
@@ -66,7 +72,10 @@ export async function POST(request: Request) {
             selectedMaterialIds = parsed.map((id) => String(id));
           }
         } catch {
-          selectedMaterialIds = rawIds.split(",").map((s) => s.trim()).filter(Boolean);
+          selectedMaterialIds = rawIds
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
         }
       }
 
@@ -78,21 +87,22 @@ export async function POST(request: Request) {
         }
       }
     } else {
-      const body = (await request.json()) as {
-        goal?: string;
-        targetDays?: number;
-        dailyMinutes?: number;
-        level?: StudyPlanLevel;
-        materialIds?: string[];
-        pastedText?: string;
-        pastedTitle?: string;
-      };
+      const raw = await request.json();
+      const parsed = StudyPlanCreateJsonSchema.safeParse(raw);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: formatZodError(parsed.error) },
+          { status: 400 },
+        );
+      }
 
-      goal = body.goal?.trim() ?? "";
-      targetDays = normalizePositiveInt(body.targetDays, 7, 1, 90);
-      dailyMinutes = normalizePositiveInt(body.dailyMinutes, 45, 15, 240);
-      level = normalizeLevel(body.level);
-      selectedMaterialIds = Array.isArray(body.materialIds) ? body.materialIds : [];
+      const body = parsed.data;
+      goal = body.goal.trim();
+      targetDays = body.targetDays;
+      dailyMinutes = body.dailyMinutes;
+      level = body.level;
+      selectedMaterialIds = body.materialIds;
+      clientLlmStore = body.llmStore as LLMStoreData | undefined;
 
       if (body.pastedText?.trim()) {
         const text = body.pastedText.trim().slice(0, 6000);
@@ -127,7 +137,7 @@ export async function POST(request: Request) {
 
     if (documents.length === 0) {
       return NextResponse.json(
-        { error: "请至少上传 1 份学习文档或选择 1 份资料库文档" },
+        { error: "请至少上传 1 份学习文档、粘贴学习内容或选择 1 份资料库文档" },
         { status: 400 },
       );
     }
@@ -143,7 +153,6 @@ export async function POST(request: Request) {
     });
 
     const { db } = await mutateDb((draft) => {
-      // Sync newly uploaded documents into library materials if not already present
       const newMaterials: StudyMaterial[] = [];
       plan.sourceDocuments.forEach((doc, index) => {
         if (!doc.materialId && !draft.materials.some((m) => m.name === doc.name)) {
@@ -154,7 +163,10 @@ export async function POST(request: Request) {
             name: doc.name,
             format: doc.format,
             size: doc.size,
-            pages: doc.format === "MD" || doc.format === "TXT" ? `${Math.max(3, Math.round(doc.charCount / 400))} 段` : `${Math.max(6, Math.round(doc.charCount / 600))} 页`,
+            pages:
+              doc.format === "MD" || doc.format === "TXT"
+                ? `${Math.max(3, Math.round(doc.charCount / 400))} 段`
+                : `${Math.max(6, Math.round(doc.charCount / 600))} 页`,
             uploadedAt: "刚刚",
             status: "ready",
             coverage: 90,
@@ -179,6 +191,14 @@ export async function POST(request: Request) {
         read: false,
         targetView: "plan",
       });
+
+      draft.auditEvents.unshift({
+        id: `aud-plan-${Date.now()}`,
+        action: "study_plan.generated",
+        detail: `通过 ${studyPlanArchitectSkill.id} (Zod Schema 强约束) 生成计划「${plan.title}」`,
+        ruleVersion: `skill-${studyPlanArchitectSkill.version}`,
+        createdAt: new Date().toISOString(),
+      });
     });
 
     return NextResponse.json(
@@ -187,11 +207,17 @@ export async function POST(request: Request) {
         studyPlans: db.studyPlans,
         materials: db.materials,
         notifications: db.notifications,
+        skill: {
+          id: studyPlanArchitectSkill.id,
+          version: studyPlanArchitectSkill.version,
+          schemaValidated: true,
+        },
       },
       { status: 201 },
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "生成学习计划失败，请稍后重试";
+    const message =
+      err instanceof Error ? err.message : "生成学习计划失败，请稍后重试";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

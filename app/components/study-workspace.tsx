@@ -8,6 +8,7 @@ import { getViewByPathname, NAV_GROUPS, ROUTE_BY_ID } from "@/lib/routes";
 import type { ViewId } from "@/lib/types";
 import { useUIStore, useWorkspaceStore } from "@/store";
 import { AgentPanel } from "./agent-panel";
+import { HumanAuthDialog } from "./human-auth-dialog";
 import { pageVariants, SPRING_SNAPPY } from "./motion-primitives";
 import { CommandPalette, NotificationPopover, SettingsModal } from "./overlays";
 import { ThemeToggle } from "./theme-toggle";
@@ -76,6 +77,12 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const deleteStudyPlan = useWorkspaceStore((s) => s.deleteStudyPlan);
   const completeAssessment = useWorkspaceStore((s) => s.completeAssessment);
   const sendChatMessage = useWorkspaceStore((s) => s.sendChatMessage);
+  const humanAuthToken = useWorkspaceStore((s) => s.humanAuthToken);
+  const humanChallengeOpen = useWorkspaceStore((s) => s.humanChallengeOpen);
+  const pendingChatRequest = useWorkspaceStore((s) => s.pendingChatRequest);
+  const openHumanChallenge = useWorkspaceStore((s) => s.openHumanChallenge);
+  const completeHumanVerification = useWorkspaceStore((s) => s.completeHumanVerification);
+  const cancelHumanVerification = useWorkspaceStore((s) => s.cancelHumanVerification);
   const submitChatFeedback = useWorkspaceStore((s) => s.submitChatFeedback);
   const clearChat = useWorkspaceStore((s) => s.clearChat);
   const markNotificationRead = useWorkspaceStore((s) => s.markNotificationRead);
@@ -569,6 +576,8 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         currentView={activeView}
         messages={db.messages}
         isStreaming={isStreaming}
+        isHumanVerified={Boolean(humanAuthToken)}
+        onRequestVerify={openHumanChallenge}
         onSend={(message) => void sendChatMessage(message, activeView)}
         onFeedback={(messageId, feedback) => void submitChatFeedback(messageId, feedback)}
         onClear={() => void clearChat()}
@@ -576,6 +585,16 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         onCollapse={() => setAgentPanelOpen(false)}
         onResize={setAgentPanelWidth}
         onResizeStateChange={setIsResizingAgent}
+      />
+
+      <HumanAuthDialog
+        open={humanChallengeOpen}
+        pendingPrompt={pendingChatRequest?.raw}
+        onVerified={(token, expiresAt) => {
+          completeHumanVerification(token, expiresAt);
+          notify("人机验证通过，已解锁智能体对话");
+        }}
+        onClose={cancelHumanVerification}
       />
 
       <CommandPalette

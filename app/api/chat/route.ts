@@ -1,34 +1,58 @@
-import { NextResponse } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { generateContextualReply } from "@/lib/agent-engine";
-import { createSeedLLMStore, resolveCandidateModels } from "@/lib/llm-helpers";
 import {
   buildConversationMessages,
   buildStudySystemPrompt,
   streamConfiguredLLM,
 } from "@/lib/llm-provider";
+import { readLLMStore, resolveCandidateModels } from "@/lib/llm-store";
 import type { LLMStoreData } from "@/lib/llm-types";
+import {
+  ChatFeedbackPatchSchema,
+  ChatPostSchema,
+  formatZodError,
+} from "@/lib/schemas";
+import { formatNowTime, mutateDb, readDb } from "@/lib/store";
 import type { AgentMessage, ViewId, WorkspaceDatabase } from "@/lib/types";
-import { createSeedDatabase, formatNowTime } from "@/lib/workspace-seed";
+
+async function persistMessages(
+  userMsg: AgentMessage,
+  assistantMsg: AgentMessage,
+): Promise<AgentMessage[]> {
+  const { db } = await mutateDb((draft) => {
+    draft.messages.push(userMsg, assistantMsg);
+    if (draft.messages.length > 40) {
+      draft.messages = draft.messages.slice(-40);
+    }
+  });
+  return db.messages;
+}
+
+export async function GET() {
+  await connection();
+  const db = await readDb();
+  return NextResponse.json({ messages: db.messages });
+}
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {
-      message?: string;
-      view?: ViewId;
-      stream?: boolean;
-      preferLLM?: boolean;
-      workspace?: WorkspaceDatabase;
-      llmStore?: LLMStoreData;
-    };
-
-    const text = body.message?.trim();
-    if (!text) {
-      return NextResponse.json({ error: "消息内容不能为空" }, { status: 400 });
+    const raw = await request.json();
+    const parsed = ChatPostSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: formatZodError(parsed.error) },
+        { status: 400 },
+      );
     }
 
-    const activeView: ViewId = body.view ?? "today";
-    const currentDb: WorkspaceDatabase = body.workspace ?? createSeedDatabase();
-    const llmStore: LLMStoreData = body.llmStore ?? createSeedLLMStore();
+    const body = parsed.data;
+    const text = body.message;
+    const activeView: ViewId = body.view;
+    const serverDb = await readDb();
+    const currentDb: WorkspaceDatabase =
+      (body.workspace as WorkspaceDatabase | undefined) ?? serverDb;
+    const llmStore: LLMStoreData =
+      (body.llmStore as LLMStoreData | undefined) ?? (await readLLMStore());
     const time = formatNowTime();
 
     const userMsg: AgentMessage = {
@@ -96,7 +120,6 @@ export async function POST(request: Request) {
                 succeeded = true;
                 break;
               }
-              // Try next candidate model or fall back to built-in agent engine
             }
           }
 
@@ -110,12 +133,12 @@ export async function POST(request: Request) {
               createdAt: time,
             };
 
+            await persistMessages(userMsg, assistantMsg);
             sendEvent("done", { assistantMessage: assistantMsg });
             controller.close();
             return;
           }
 
-          // Graceful fallback to built-in study agent if all configured LLMs fail
           const fallbackGenerated = generateContextualReply(text, currentDb, activeView);
           const fallbackMsg: AgentMessage = {
             id: assistantId,
@@ -143,6 +166,7 @@ export async function POST(request: Request) {
             await new Promise((resolve) => setTimeout(resolve, 16));
           }
 
+          await persistMessages(userMsg, fallbackMsg);
           sendEvent("done", { assistantMessage: fallbackMsg });
           controller.close();
         },
@@ -157,7 +181,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // Default: built-in study agent engine (with optional LLM fallback if agent throws)
     let generated: {
       body: string;
       citation?: string;
@@ -228,6 +251,7 @@ export async function POST(request: Request) {
             await new Promise((resolve) => setTimeout(resolve, 18));
           }
 
+          await persistMessages(userMsg, assistantMsg);
           sendEvent("done", { assistantMessage: assistantMsg });
           controller.close();
         },
@@ -242,8 +266,55 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ userMessage: userMsg, assistantMessage: assistantMsg });
+    const messages = await persistMessages(userMsg, assistantMsg);
+    return NextResponse.json({
+      userMessage: userMsg,
+      assistantMessage: assistantMsg,
+      messages,
+    });
   } catch {
     return NextResponse.json({ error: "发送消息失败" }, { status: 400 });
   }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const raw = await request.json();
+    const parsed = ChatFeedbackPatchSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: formatZodError(parsed.error) },
+        { status: 400 },
+      );
+    }
+
+    const { db, result } = await mutateDb((draft) => {
+      const msg = draft.messages.find((m) => m.id === parsed.data.messageId);
+      if (!msg) return { notFound: true as const };
+      msg.feedback = parsed.data.feedback;
+      return { ok: true as const };
+    });
+
+    if ("notFound" in result) {
+      return NextResponse.json({ error: "未找到对应消息" }, { status: 404 });
+    }
+
+    return NextResponse.json({ messages: db.messages });
+  } catch {
+    return NextResponse.json({ error: "提交反馈失败" }, { status: 400 });
+  }
+}
+
+export async function DELETE() {
+  const { db } = await mutateDb((draft) => {
+    draft.messages = [
+      {
+        id: `msg-reset-${Date.now()}`,
+        role: "assistant",
+        body: "对话上下文已清空。我已经同步了你最新的学习进度与资料库，随时可以接着问。",
+        createdAt: formatNowTime(),
+      },
+    ];
+  });
+  return NextResponse.json({ messages: db.messages });
 }

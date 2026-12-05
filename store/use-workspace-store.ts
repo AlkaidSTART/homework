@@ -40,6 +40,10 @@ interface WorkspaceState {
   loading: boolean;
   error: string | null;
   isStreaming: boolean;
+  humanAuthToken: string | null;
+  humanAuthExpiresAt: number | null;
+  humanChallengeOpen: boolean;
+  pendingChatRequest: { raw: string; view?: ViewId } | null;
 
   hydrate: () => Promise<void>;
   refreshReport: () => Promise<void>;
@@ -70,6 +74,9 @@ interface WorkspaceState {
     elapsedSeconds: number,
   ) => Promise<{ masteryDelta: number } | null>;
   sendChatMessage: (raw: string, view?: ViewId) => Promise<void>;
+  openHumanChallenge: () => void;
+  completeHumanVerification: (token: string, expiresAt: number) => void;
+  cancelHumanVerification: () => void;
   submitChatFeedback: (
     messageId: string,
     feedback: "helpful" | "inaccurate",
@@ -91,6 +98,10 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   loading: true,
   error: null,
   isStreaming: false,
+  humanAuthToken: null,
+  humanAuthExpiresAt: null,
+  humanChallengeOpen: false,
+  pendingChatRequest: null,
 
   hydrate: async () => {
     set({ loading: true, error: null });
@@ -345,12 +356,50 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     return { masteryDelta: res.masteryDelta };
   },
 
+  openHumanChallenge: () => {
+    set({ humanChallengeOpen: true });
+  },
+
+  completeHumanVerification: (token, expiresAt) => {
+    const pending = get().pendingChatRequest;
+    set({
+      humanAuthToken: token,
+      humanAuthExpiresAt: expiresAt,
+      humanChallengeOpen: false,
+      pendingChatRequest: null,
+    });
+    if (pending) {
+      void get().sendChatMessage(pending.raw, pending.view);
+    }
+  },
+
+  cancelHumanVerification: () => {
+    set({
+      humanChallengeOpen: false,
+      pendingChatRequest: null,
+    });
+  },
+
   sendChatMessage: async (raw, view) => {
     const text = raw.trim();
     if (!text || get().isStreaming) return;
 
     const currentDb = get().db;
     if (!currentDb) return;
+
+    const { humanAuthToken, humanAuthExpiresAt } = get();
+    const isTokenValid =
+      Boolean(humanAuthToken) &&
+      typeof humanAuthExpiresAt === "number" &&
+      humanAuthExpiresAt > Date.now();
+
+    if (!isTokenValid) {
+      set({
+        pendingChatRequest: { raw: text, view },
+        humanChallengeOpen: true,
+      });
+      return;
+    }
 
     const activeView = view ?? useUIStore.getState().currentView;
     const optimisticUserId = `msg-u-local-${Date.now()}`;
@@ -384,15 +433,36 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       const llmStore = await loadLLMStoreFull();
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-human-auth": humanAuthToken!,
+        },
         body: JSON.stringify({
           message: text,
           view: activeView,
           stream: true,
+          humanToken: humanAuthToken,
           workspace: currentDb,
           llmStore,
         }),
       });
+
+      if (res.status === 403) {
+        set((state) => ({
+          isStreaming: false,
+          humanAuthToken: null,
+          humanAuthExpiresAt: null,
+          pendingChatRequest: { raw: text, view },
+          humanChallengeOpen: true,
+          db: state.db
+            ? {
+                ...state.db,
+                messages: state.db.messages.filter((m) => m.id !== optimisticUserId),
+              }
+            : state.db,
+        }));
+        return;
+      }
 
       if (!res.ok || !res.body) {
         throw new Error("发送消息失败");

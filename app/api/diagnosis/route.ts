@@ -1,4 +1,7 @@
 import { NextResponse, connection } from "next/server";
+import type { LLMStoreData } from "@/lib/llm-types";
+import { DiagnosisPostSchema, formatZodError } from "@/lib/schemas";
+import { diagnosisAdvisorSkill, executeStructuredSkill } from "@/lib/skills";
 import {
   classifyMastery,
   computeOverallMastery,
@@ -7,6 +10,7 @@ import {
   mutateDb,
   readDb,
 } from "@/lib/store";
+import { computeReportData } from "@/lib/workspace-seed";
 
 export async function GET() {
   await connection();
@@ -22,10 +26,35 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {
-      action?: "submit" | "reset";
-      answer?: number;
-    };
+    const raw = await request.json();
+    const parsed = DiagnosisPostSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: formatZodError(parsed.error) },
+        { status: 400 },
+      );
+    }
+
+    const body = parsed.data;
+
+    if (body.action === "analyze") {
+      const db = await readDb();
+      const execution = await executeStructuredSkill(
+        diagnosisAdvisorSkill,
+        { db },
+        { llmStore: body.llmStore as LLMStoreData | undefined },
+      );
+
+      return NextResponse.json({
+        analysis: execution.data,
+        modelLabel: execution.modelLabel,
+        skill: {
+          id: execution.skillId,
+          version: execution.skillVersion,
+          schemaValidated: execution.schemaValidated,
+        },
+      });
+    }
 
     const { db } = await mutateDb((draft) => {
       if (body.action === "reset") {
@@ -33,7 +62,7 @@ export async function POST(request: Request) {
         return;
       }
 
-      const answer = Number(body.answer);
+      const answer = body.answer;
       const isCorrect = answer === DIAGNOSIS_QUICK_CHECK.correct;
       draft.diagnosisCheck = {
         submitted: true,
@@ -73,6 +102,7 @@ export async function POST(request: Request) {
       knowledgePoints: db.knowledgePoints,
       evidence: db.evidence,
       diagnosisCheck: db.diagnosisCheck,
+      report: computeReportData(db),
     });
   } catch {
     return NextResponse.json({ error: "提交诊断检查失败" }, { status: 400 });
