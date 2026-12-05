@@ -159,9 +159,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   if (loading && !db) {
     return (
       <div className={`${SHELL_CLASS} ${gridColsClass}`} aria-busy="true">
-        <aside className={`${SIDEBAR_BASE_CLASS} hidden lg:flex`}>
-          <Brand />
-        </aside>
+        <aside className={`${SIDEBAR_BASE_CLASS} hidden lg:flex`} />
         <main className="relative z-[2] flex h-dvh min-w-0 flex-col">
           <header className="surface-glass relative z-20 flex h-14 flex-[0_0_56px] items-center justify-between border-b border-line px-4 sm:px-7">
             <div className="flex items-center gap-2 text-[13px] text-muted">
@@ -294,42 +292,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         </div>
       </nav>
 
-      <div className="relative z-[1] mt-auto rounded-[16px] border border-line bg-paper p-3.5 shadow-xs">
-        <div className="flex items-center gap-2 text-[12px] font-medium text-ink-soft">
-          <span className="grid h-6 w-6 place-items-center rounded-[7px] bg-[var(--success-bg)] text-success">
-            <Icon name="target" size={14} />
-          </span>
-          <span>本周目标</span>
-          <strong className="ml-auto font-serif text-[19px] leading-none font-normal text-ink tabular-nums">
-            {db.goal.weeklyProgress}%
-          </strong>
-        </div>
-        <p className="my-2 text-[12.5px] leading-[1.5] font-medium text-ink">
-          {db.goal.title}
-        </p>
-        <div
-          className="h-[5px] overflow-hidden rounded-full bg-mint-deep"
-          role="progressbar"
-          aria-valuenow={db.goal.weeklyProgress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="本周目标完成进度"
-        >
-          <i
-            className="block h-full rounded-[inherit] bg-[linear-gradient(90deg,#598987_0%,#678f8d_38%,#77a88d_72%,#ffd000_100%)] transition-[width] duration-300"
-            style={{ width: `${db.goal.weeklyProgress}%` }}
-          />
-        </div>
-        <button
-          type="button"
-          className="text-button mt-2 text-[12px]"
-          onClick={() => handleNavigate("plan")}
-        >
-          查看计划 <Icon name="arrowRight" size={13} />
-        </button>
-      </div>
-
-      <div className="relative z-[1] mt-3 flex items-center gap-2 border-t border-line pt-3">
+      <div className="relative z-[1] mt-auto flex items-center gap-2 border-t border-line pt-3">
         <button
           type="button"
           className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border-0 px-1.5 py-1 text-left transition-colors duration-150 ${

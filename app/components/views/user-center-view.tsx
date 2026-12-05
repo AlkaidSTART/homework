@@ -2,7 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 import { motion } from "motion/react";
-import type { LearnerProfile, LearningGoal, ViewId, WorkspaceDatabase } from "@/lib/types";
+import type { LearnerProfile, ViewId, WorkspaceDatabase } from "@/lib/types";
 import {
   PageHeader,
   staggerContainer,
@@ -36,15 +36,11 @@ export function UserCenterView({
   onNavigate: (view: ViewId) => void;
   onSaveSettings: (payload: {
     profile: Partial<LearnerProfile>;
-    goal: Partial<LearningGoal>;
   }) => Promise<void>;
   onResetDemo: () => Promise<void>;
 }) {
   const [name, setName] = useState(db.profile.name);
   const [levelLabel, setLevelLabel] = useState(db.profile.levelLabel);
-  const [goalTitle, setGoalTitle] = useState(db.goal.title);
-  const [goalDescription, setGoalDescription] = useState(db.goal.description);
-  const [weeklyHours, setWeeklyHours] = useState(db.profile.weeklyHoursTarget);
   const [style, setStyle] = useState<LearnerProfile["explanationStyle"]>(
     db.profile.explanationStyle,
   );
@@ -55,6 +51,7 @@ export function UserCenterView({
 
   const completedToday = db.todayTasks.filter((t) => t.completed).length;
   const totalToday = db.todayTasks.length;
+  const evaluatedPoints = db.knowledgePoints.filter((kp) => kp.score > 0).length;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -65,13 +62,8 @@ export function UserCenterView({
         name: trimmedName,
         avatarChar: trimmedName.slice(0, 1),
         levelLabel: levelLabel.trim() || db.profile.levelLabel,
-        weeklyHoursTarget: Math.min(30, Math.max(2, Number(weeklyHours) || 6)),
         explanationStyle: style,
         remindersEnabled,
-      },
-      goal: {
-        title: goalTitle.trim() || db.goal.title,
-        description: goalDescription.trim() || db.goal.description,
       },
     });
     setSaving(false);
@@ -96,7 +88,7 @@ export function UserCenterView({
       <PageHeader
         eyebrow="个人账户 · 学习画像"
         title="用户中心"
-        description="管理你的个人学习档案、阶段目标、AI 讲解偏好与本地工作台数据。"
+        description="管理你的个人学习档案、AI 讲解偏好与本地工作台数据。"
         actions={
           <motion.button
             whileHover={{ y: -1 }}
@@ -129,7 +121,7 @@ export function UserCenterView({
               </span>
             </div>
             <p className="mt-1.5 mb-0 text-[13px] text-muted">
-              当前目标：{db.goal.title} · {db.goal.deadlineLabel}
+              已索引 {db.materials.length} 份学习资料 · 完成 {db.assessmentHistory.length} 次模拟测评
             </p>
           </div>
         </div>
@@ -173,7 +165,7 @@ export function UserCenterView({
             <div>
               <h3 className="m-0 text-[16px] font-bold text-ink">学习档案与偏好设置</h3>
               <p className="mt-1 mb-0 text-[12.5px] text-muted">
-                修改会实时同步至学习计划、伴学助手回答风格与侧边栏目标卡片。
+                修改会实时同步至伴学助手回答风格与个人档案。
               </p>
             </div>
           </div>
@@ -208,71 +200,24 @@ export function UserCenterView({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="user-goal-title" className="text-[12.5px] font-semibold text-ink-soft">
-                当前阶段目标
+              <label
+                htmlFor="user-explain-style"
+                className="text-[12.5px] font-semibold text-ink-soft"
+              >
+                AI 默认讲解风格
               </label>
-              <input
-                id="user-goal-title"
+              <select
+                id="user-explain-style"
                 className="field-input"
-                value={goalTitle}
-                onChange={(e) => setGoalTitle(e.target.value)}
-                placeholder="输入你的核心学习目标"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="user-goal-desc" className="text-[12.5px] font-semibold text-ink-soft">
-                目标背景说明
-              </label>
-              <textarea
-                id="user-goal-desc"
-                rows={2}
-                className="field-input resize-none"
-                value={goalDescription}
-                onChange={(e) => setGoalDescription(e.target.value)}
-                placeholder="补充考试时间、项目场景或期望达成标准"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="user-weekly-hours"
-                  className="text-[12.5px] font-semibold text-ink-soft"
-                >
-                  每周可用时长（小时）
-                </label>
-                <input
-                  id="user-weekly-hours"
-                  type="number"
-                  min={2}
-                  max={30}
-                  className="field-input"
-                  value={weeklyHours}
-                  onChange={(e) => setWeeklyHours(Number(e.target.value))}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="user-explain-style"
-                  className="text-[12.5px] font-semibold text-ink-soft"
-                >
-                  AI 默认讲解风格
-                </label>
-                <select
-                  id="user-explain-style"
-                  className="field-input"
-                  value={style}
-                  onChange={(e) =>
-                    setStyle(e.target.value as LearnerProfile["explanationStyle"])
-                  }
-                >
-                  <option value="analogy">生活类比优先</option>
-                  <option value="code-first">最小代码优先</option>
-                  <option value="concise">极简结论优先</option>
-                </select>
-              </div>
+                value={style}
+                onChange={(e) =>
+                  setStyle(e.target.value as LearnerProfile["explanationStyle"])
+                }
+              >
+                <option value="analogy">生活类比优先</option>
+                <option value="code-first">最小代码优先</option>
+                <option value="concise">极简结论优先</option>
+              </select>
             </div>
 
             <div className="rounded-[12px] border border-line bg-surface-subtle px-3.5 py-2.5 text-[12.5px] text-muted">
@@ -327,9 +272,9 @@ export function UserCenterView({
                 </strong>
               </div>
               <div className="rounded-[12px] border border-line bg-surface-subtle p-3">
-                <span className="text-[12px] text-muted">本周目标进度</span>
+                <span className="text-[12px] text-muted">已评估知识点</span>
                 <strong className="mt-1 block text-[18px] font-bold text-emerald tabular-nums">
-                  {db.goal.weeklyProgress}%
+                  {evaluatedPoints} / {db.knowledgePoints.length}
                 </strong>
               </div>
               <div className="rounded-[12px] border border-line bg-surface-subtle p-3">
@@ -350,9 +295,9 @@ export function UserCenterView({
               <button
                 type="button"
                 className="button secondary compact"
-                onClick={() => onNavigate("plan")}
+                onClick={() => onNavigate("diagnosis")}
               >
-                <Icon name="map" size={14} /> 调整学习计划
+                <Icon name="scan" size={14} /> 查看学习诊断
               </button>
               <button
                 type="button"

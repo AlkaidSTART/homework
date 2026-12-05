@@ -120,13 +120,6 @@ export function DiagnosisView({
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => onNavigate("plan")}
-          >
-            查看补救排程 <Icon name="arrowRight" size={13} />
-          </button>
         </div>
 
         <div className="border-t border-[var(--line)]">
@@ -1131,7 +1124,7 @@ export function AssessmentView({
 
             <div className="mt-8 flex items-center justify-between border-t border-[var(--line)] pt-5">
               <span className="text-[12px] text-muted-light">
-                作答记录将自动更新诊断与明日计划
+                作答记录将自动更新诊断与掌握度
               </span>
               {submitted ? (
                 <motion.button
@@ -1171,7 +1164,7 @@ export function AssessmentView({
               这次测评，比上一次更稳了。
             </h1>
             <p className="m-0 text-[13.5px] text-muted">
-              答对 {score} / {questions.length} 题，掌握度与计划建议已实时更新。
+              答对 {score} / {questions.length} 题，掌握度与诊断证据已实时更新。
             </p>
 
             <div className="mx-auto mt-8 flex max-w-[440px] items-center justify-around border-y border-[var(--line)] py-5">
@@ -1302,7 +1295,7 @@ export function ReportView({
           <span className="mt-1.5 block text-[11.5px] text-emerald">较上周 +38 分钟</span>
         </div>
         <div className="lg:border-l lg:border-[var(--line)] lg:pl-6">
-          <span className="text-[12px] text-muted">计划完成率</span>
+          <span className="text-[12px] text-muted">今日任务完成率</span>
           <strong className="mt-1 block font-serif text-[34px] leading-none font-normal text-ink tabular-nums">
             {report.completionRate}
             <small className="font-sans text-[13px] text-muted">%</small>
@@ -1500,9 +1493,9 @@ export function ReportView({
             <button
               className="button primary compact"
               type="button"
-              onClick={() => onAskAgent("帮我制定下周学习计划")}
+              onClick={() => onAskAgent("针对 Bean 生命周期给我出 2 道练习题")}
             >
-              一键生成下周计划 <Icon name="arrowRight" size={14} />
+              生成针对性练习 <Icon name="arrowRight" size={14} />
             </button>
             <button
               className="button secondary compact"
