@@ -42,8 +42,7 @@ const ROUTING_MODE_OPTIONS: {
   },
 ];
 
-const FIELD_INPUT_CLASS =
-  "w-full rounded-[10px] border border-[#d7ded3] bg-white px-3 py-[9px] text-[13.5px] text-ink transition-colors focus:border-emerald focus:outline-none";
+const FIELD_INPUT_CLASS = "field-input";
 
 interface ModelFormState {
   id: string | null;
@@ -124,6 +123,7 @@ export function ModelsConfigPage() {
   const [loading, setLoading] = useState(true);
   const [savingRouting, setSavingRouting] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
 
   // Modal state
@@ -159,6 +159,15 @@ export function ModelsConfigPage() {
     const timer = setTimeout(() => setToast(""), 2800);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modalOpen]);
 
   const applyPayload = useCallback((payload: LLMStorePublicPayload) => {
     setSettings(payload.settings);
@@ -410,20 +419,20 @@ export function ModelsConfigPage() {
   const providerMeta = LLM_PROVIDER_META[form.provider];
 
   return (
-    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[radial-gradient(circle_at_30%_0%,rgba(199,238,122,0.14),transparent_42%),var(--canvas)] text-ink">
-      <header className="relative z-20 flex h-14 flex-[0_0_56px] items-center justify-between border-b border-[var(--line)] bg-[rgba(251,252,249,0.86)] px-7 backdrop-blur-[16px]">
+    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-canvas text-ink">
+      <header className="surface-glass relative z-20 flex h-14 flex-[0_0_56px] items-center justify-between border-b border-line px-4 sm:px-7">
         <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="inline-flex h-[34px] items-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-white px-3 text-[12.5px] font-semibold text-ink-soft shadow-xs transition-colors duration-150 hover:border-[var(--line-strong)] hover:text-forest"
+            className="inline-flex h-[34px] items-center gap-1.5 rounded-[10px] border border-line bg-paper px-3 text-[12.5px] font-semibold text-ink-soft shadow-xs transition-colors duration-150 hover:border-line-strong hover:text-ink"
           >
             <Icon name="arrowLeft" size={14} />
             <span>返回学习工作台</span>
           </Link>
-          <span className="h-4 w-px bg-[var(--line)]" />
-          <div className="flex items-center gap-2 text-[12.5px] text-muted-light">
+          <span className="hidden h-4 w-px bg-line sm:inline-block" />
+          <div className="hidden items-center gap-2 text-[13px] text-muted sm:flex">
             <span>系统配置</span>
-            <span className="opacity-50">
+            <span className="opacity-55">
               <Icon name="chevronRight" size={13} />
             </span>
             <strong className="font-semibold text-ink">大模型配置</strong>
@@ -431,7 +440,7 @@ export function ModelsConfigPage() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <span className="status-chip complete">
+          <span className="status-chip complete hidden sm:inline-flex">
             <Icon name="zap" size={13} />
             <span>Vercel AI SDK</span>
           </span>
@@ -509,26 +518,27 @@ export function ModelsConfigPage() {
                   <button
                     key={option.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => void updateRouting({ mode: option.id })}
                     className={`flex flex-col items-start rounded-[14px] border p-4 text-left transition-all duration-150 ${
                       selected
-                        ? "border-emerald bg-[#f0f8f2] shadow-[0_6px_16px_-6px_rgba(44,122,75,0.18)]"
-                        : "border-[var(--line)] bg-[#fbfcf9] hover:border-[var(--line-strong)] hover:bg-white"
+                        ? "border-emerald bg-surface-tint shadow-xs"
+                        : "border-line bg-surface-subtle hover:border-line-strong hover:bg-paper"
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
                       <span className="text-[13.5px] font-bold text-ink">{option.title}</span>
                       <span
-                        className={`rounded-[6px] px-2 py-[2px] text-[10.5px] font-semibold ${
+                        className={`rounded-[6px] px-2 py-[2px] text-[11px] font-semibold ${
                           selected
                             ? "bg-forest text-lime"
-                            : "bg-[#ebf0e7] text-muted"
+                            : "bg-surface-hover text-muted"
                         }`}
                       >
                         {option.badge}
                       </span>
                     </div>
-                    <p className="mt-2 mb-0 text-[12px] leading-[1.6] text-muted">
+                    <p className="mt-2 mb-0 text-[12.5px] leading-[1.6] text-muted">
                       {option.description}
                     </p>
                   </button>
@@ -640,8 +650,8 @@ export function ModelsConfigPage() {
                       variants={staggerItem}
                       className={`rounded-[15px] border p-4 transition-colors ${
                         isActive
-                          ? "border-[#b8d9c2] bg-[#f5fbf6]"
-                          : "border-[var(--line)] bg-[#fbfcf9] hover:border-[var(--line-strong)]"
+                          ? "border-[var(--line-tint)] bg-surface-tint"
+                          : "border-line bg-surface-subtle hover:border-line-strong"
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -650,28 +660,28 @@ export function ModelsConfigPage() {
                             <strong className="text-[14.5px] font-bold text-ink">
                               {model.name}
                             </strong>
-                            <span className="rounded-[6px] border border-[#dce4d9] bg-white px-2 py-[2px] text-[11px] font-semibold text-ink-soft">
+                            <span className="rounded-[6px] border border-line bg-paper px-2 py-[2px] text-[11px] font-semibold text-ink-soft">
                               {meta.label}
                             </span>
                             {isActive && (
-                              <span className="rounded-[6px] bg-forest px-2 py-[2px] text-[10.5px] font-bold text-lime">
+                              <span className="rounded-[6px] bg-forest px-2 py-[2px] text-[11px] font-bold text-lime">
                                 当前主模型
                               </span>
                             )}
                             {isFallback && (
-                              <span className="rounded-[6px] bg-[#fcf0e1] px-2 py-[2px] text-[10.5px] font-bold text-[#9a5b1f]">
+                              <span className="rounded-[6px] bg-[var(--amber-bg)] px-2 py-[2px] text-[11px] font-bold text-amber">
                                 备用模型
                               </span>
                             )}
                             {!model.enabled && (
-                              <span className="rounded-[6px] bg-[#ecefe9] px-2 py-[2px] text-[10.5px] font-semibold text-muted">
+                              <span className="rounded-[6px] bg-surface-hover px-2 py-[2px] text-[11px] font-semibold text-muted">
                                 已停用
                               </span>
                             )}
                           </div>
 
                           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
-                            <span className="inline-flex items-center gap-1 font-mono text-[11.5px] text-ink-soft">
+                            <span className="inline-flex items-center gap-1 font-mono text-[12px] text-ink-soft">
                               <Icon name="cpu" size={13} />
                               {model.modelId}
                             </span>
@@ -681,23 +691,23 @@ export function ModelsConfigPage() {
                                 ? `密钥 ${model.apiKeyPreview}`
                                 : `环境变量 / 无密钥 (${meta.envVar})`}
                             </span>
-                            <span className="inline-flex items-center gap-1 font-mono text-[11px]">
+                            <span className="inline-flex items-center gap-1 font-mono text-[11.5px]">
                               T={model.temperature} · Max={model.maxOutputTokens}
                             </span>
                           </div>
 
                           {model.baseURL && (
-                            <p className="mt-1 mb-0 truncate font-mono text-[11.5px] text-muted-light">
+                            <p className="mt-1 mb-0 truncate font-mono text-[11.5px] text-muted">
                               Endpoint: {model.baseURL}
                             </p>
                           )}
 
                           {model.lastTestStatus && model.lastTestStatus !== "idle" && (
                             <div
-                              className={`mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[11.5px] ${
+                              className={`mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[12px] ${
                                 model.lastTestStatus === "ok"
-                                  ? "border border-[#cbe4d2] bg-[#eef8f1] text-[#235d3a]"
-                                  : "border border-[#f1d1cc] bg-[#fdf3f1] text-[#9b372c]"
+                                  ? "border border-[var(--line-tint)] bg-surface-tint text-emerald"
+                                  : "border border-[var(--red-border)] bg-[var(--red-bg)] text-red"
                               }`}
                             >
                               <Icon
@@ -752,15 +762,37 @@ export function ModelsConfigPage() {
                           >
                             <Icon name="pencil" size={14} />
                           </button>
-                          <button
-                            type="button"
-                            className="delete-task-btn"
-                            title="删除模型配置"
-                            aria-label={`删除 ${model.name}`}
-                            onClick={() => void handleDeleteModel(model)}
-                          >
-                            <Icon name="trash" size={14} />
-                          </button>
+                          {confirmDeleteId === model.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                className="button secondary compact !min-h-[30px] !px-2 !text-[11.5px]"
+                                onClick={() => setConfirmDeleteId(null)}
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                className="button danger compact !min-h-[30px] !px-2.5 !text-[11.5px]"
+                                onClick={() => {
+                                  setConfirmDeleteId(null);
+                                  void handleDeleteModel(model);
+                                }}
+                              >
+                                确认删除
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="delete-task-btn"
+                              title="删除模型配置"
+                              aria-label={`删除 ${model.name}`}
+                              onClick={() => setConfirmDeleteId(model.id)}
+                            >
+                              <Icon name="trash" size={14} />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </motion.div>
@@ -788,20 +820,20 @@ export function ModelsConfigPage() {
                   key={preset.id}
                   type="button"
                   onClick={() => openCreateModal(preset)}
-                  className="group flex flex-col items-start rounded-[14px] border border-[var(--line)] bg-[#fbfcf9] p-4 text-left transition-all duration-150 hover:border-[#bdd4c2] hover:bg-[#f4faf5]"
+                  className="group flex flex-col items-start rounded-[14px] border border-line bg-surface-subtle p-4 text-left transition-all duration-150 hover:border-[var(--line-tint)] hover:bg-surface-tint"
                 >
                   <div className="flex w-full items-center justify-between gap-2">
-                    <strong className="text-[13.5px] font-bold text-ink group-hover:text-forest">
+                    <strong className="text-[13.5px] font-bold text-ink">
                       {preset.label}
                     </strong>
-                    <span className="rounded-[6px] bg-[#eaf3ec] px-2 py-[2px] text-[10.5px] font-semibold text-emerald">
+                    <span className="rounded-[6px] bg-mint px-2 py-[2px] text-[11px] font-semibold text-emerald">
                       {preset.badge}
                     </span>
                   </div>
                   <p className="mt-1.5 mb-2.5 text-[12px] leading-[1.55] text-muted">
                     {preset.description}
                   </p>
-                  <div className="mt-auto flex w-full items-center justify-between text-[11px] text-muted-light">
+                  <div className="mt-auto flex w-full items-center justify-between text-[11.5px] text-muted">
                     <span className="truncate font-mono">{preset.modelId}</span>
                     <span className="inline-flex items-center gap-0.5 font-semibold text-emerald">
                       配置 <Icon name="arrowUpRight" size={12} />
@@ -860,8 +892,8 @@ export function ModelsConfigPage() {
               <div
                 className={`mt-4 rounded-[12px] border p-4 text-[13px] leading-[1.65] whitespace-pre-wrap ${
                   playgroundOutput.ok
-                    ? "border-[#cbe4d2] bg-[#f3faf5] text-ink"
-                    : "border-[#f1d1cc] bg-[#fdf3f1] text-[#9b372c]"
+                    ? "border-[var(--line-tint)] bg-surface-tint text-ink"
+                    : "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
                 }`}
               >
                 <div className="mb-1.5 flex items-center justify-between text-[11.5px] font-semibold">
@@ -886,17 +918,20 @@ export function ModelsConfigPage() {
             onClick={() => setModalOpen(false)}
           >
             <motion.div
-              className="flex max-h-[90dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-[22px] border border-white/40 bg-paper shadow-[0_32px_72px_-16px_rgba(15,26,19,0.36)]"
-              initial={{ opacity: 0, scale: 0.95, y: -12 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="model-modal-title"
+              className="flex max-h-[90dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-[22px] border border-line-strong bg-paper shadow-md"
+              initial={{ opacity: 0, scale: 0.96, y: -10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: -8 }}
+              exit={{ opacity: 0, scale: 0.96, y: -6 }}
               transition={SPRING_SNAPPY}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-[var(--line)] px-6 py-4">
+              <div className="flex items-center justify-between border-b border-line px-6 py-4">
                 <div>
                   <span className="section-kicker">Vercel AI SDK Provider</span>
-                  <h2 className="m-0 mt-0.5 text-[17px] font-bold text-ink">
+                  <h2 id="model-modal-title" className="m-0 mt-0.5 text-[17px] font-bold text-ink">
                     {form.id ? "编辑大模型配置" : "新增大模型配置"}
                   </h2>
                 </div>
@@ -1141,7 +1176,7 @@ export function ModelsConfigPage() {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-[var(--line)] bg-[#fbfcf9] px-6 py-3.5">
+                <div className="flex items-center justify-between gap-2 border-t border-line bg-surface-subtle px-6 py-3.5">
                   <button
                     type="button"
                     className="button secondary compact"

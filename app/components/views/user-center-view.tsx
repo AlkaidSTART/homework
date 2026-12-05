@@ -11,10 +11,7 @@ import {
 import { Icon } from "../ui-icon";
 
 const CARD_CLASS =
-  "rounded-[18px] border border-[var(--line)] bg-paper p-5 shadow-sm";
-
-const FIELD_INPUT_CLASS =
-  "w-full rounded-[10px] border border-[#d7ded3] bg-white px-3 py-[10px] text-[13.5px] text-ink outline-none transition-colors duration-150 focus:border-emerald";
+  "rounded-[18px] border border-line bg-paper p-5 shadow-xs";
 
 const EXPLANATION_STYLE_LABELS: Record<
   LearnerProfile["explanationStyle"],
@@ -53,6 +50,7 @@ export function UserCenterView({
   );
   const [remindersEnabled, setRemindersEnabled] = useState(db.profile.remindersEnabled);
   const [saving, setSaving] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
 
   const completedToday = db.todayTasks.filter((t) => t.completed).length;
@@ -84,6 +82,7 @@ export function UserCenterView({
     setResetting(true);
     await onResetDemo();
     setResetting(false);
+    setConfirmReset(false);
     notify("学习工作台演示数据已重置");
   };
 
@@ -95,7 +94,7 @@ export function UserCenterView({
       animate="show"
     >
       <PageHeader
-        eyebrow="个人账户 · /user"
+        eyebrow="个人账户 · 学习画像"
         title="用户中心"
         description="管理你的个人学习档案、阶段目标、AI 讲解偏好与本地工作台数据。"
         actions={
@@ -113,7 +112,7 @@ export function UserCenterView({
 
       {/* Profile Hero Summary */}
       <motion.section
-        className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-[var(--radius-xl)] bg-[radial-gradient(circle_at_85%_20%,rgba(199,238,122,0.16),transparent_42%),linear-gradient(125deg,#183022_0%,#21402e_60%,#1a3425_100%)] px-7 py-6 text-[#f6f9f2] shadow-forest md:flex-row md:items-center"
+        className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-[var(--radius-xl)] bg-[radial-gradient(circle_at_85%_20%,rgba(199,238,122,0.16),transparent_42%),linear-gradient(125deg,#183022_0%,#21402e_60%,#1a3425_100%)] px-6 py-6 text-[#f6f9f2] shadow-forest sm:px-7 md:flex-row md:items-center"
         variants={staggerItem}
       >
         <div className="flex items-center gap-4">
@@ -125,31 +124,31 @@ export function UserCenterView({
               <h2 className="m-0 text-[20px] font-bold tracking-[-0.02em] text-white">
                 {db.profile.name}
               </h2>
-              <span className="rounded-full border border-[rgba(199,238,122,0.3)] bg-[rgba(199,238,122,0.14)] px-2.5 py-[2px] text-[11px] font-semibold text-lime">
+              <span className="rounded-full border border-[rgba(199,238,122,0.34)] bg-[rgba(199,238,122,0.14)] px-2.5 py-[2px] text-[11.5px] font-semibold text-lime">
                 {db.profile.levelLabel}
               </span>
             </div>
-            <p className="mt-1.5 mb-0 text-[13px] text-[rgba(237,244,234,0.78)]">
+            <p className="mt-1.5 mb-0 text-[13px] text-[rgba(237,244,234,0.85)]">
               当前目标：{db.goal.title} · {db.goal.deadlineLabel}
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
-          <div className="rounded-[14px] border border-white/10 bg-white/[0.06] px-3.5 py-2.5">
-            <span className="block text-[11px] text-[rgba(237,244,234,0.68)]">连续学习</span>
+          <div className="rounded-[14px] border border-white/14 bg-white/[0.07] px-3.5 py-2.5">
+            <span className="block text-[11.5px] text-[rgba(237,244,234,0.78)]">连续学习</span>
             <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-lime tabular-nums">
               {db.profile.streakDays} 天
             </strong>
           </div>
-          <div className="rounded-[14px] border border-white/10 bg-white/[0.06] px-3.5 py-2.5">
-            <span className="block text-[11px] text-[rgba(237,244,234,0.68)]">综合掌握度</span>
+          <div className="rounded-[14px] border border-white/14 bg-white/[0.07] px-3.5 py-2.5">
+            <span className="block text-[11.5px] text-[rgba(237,244,234,0.78)]">综合掌握度</span>
             <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-white tabular-nums">
               {overallMastery}%
             </strong>
           </div>
-          <div className="rounded-[14px] border border-white/10 bg-white/[0.06] px-3.5 py-2.5">
-            <span className="block text-[11px] text-[rgba(237,244,234,0.68)]">今日专注</span>
+          <div className="rounded-[14px] border border-white/14 bg-white/[0.07] px-3.5 py-2.5">
+            <span className="block text-[11.5px] text-[rgba(237,244,234,0.78)]">今日专注</span>
             <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-white tabular-nums">
               {db.profile.todayFocusMinutes}m
             </strong>
@@ -158,10 +157,10 @@ export function UserCenterView({
       </motion.section>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         {/* Editable Profile & Preferences Form */}
         <motion.section className={CARD_CLASS} variants={staggerItem}>
-          <div className="mb-4 flex items-center justify-between border-b border-[var(--line)] pb-3.5">
+          <div className="mb-4 flex items-center justify-between border-b border-line pb-3.5">
             <div>
               <h3 className="m-0 text-[16px] font-bold text-ink">学习档案与偏好设置</h3>
               <p className="mt-1 mb-0 text-[12.5px] text-muted">
@@ -173,12 +172,12 @@ export function UserCenterView({
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="user-name" className="text-[12px] font-[650] text-ink-soft">
+                <label htmlFor="user-name" className="text-[12.5px] font-semibold text-ink-soft">
                   用户昵称
                 </label>
                 <input
                   id="user-name"
-                  className={FIELD_INPUT_CLASS}
+                  className="field-input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="输入你的昵称"
@@ -186,12 +185,12 @@ export function UserCenterView({
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="user-level" className="text-[12px] font-[650] text-ink-soft">
+                <label htmlFor="user-level" className="text-[12.5px] font-semibold text-ink-soft">
                   当前学习标签
                 </label>
                 <input
                   id="user-level"
-                  className={FIELD_INPUT_CLASS}
+                  className="field-input"
                   value={levelLabel}
                   onChange={(e) => setLevelLabel(e.target.value)}
                   placeholder="例如：Java 进阶"
@@ -200,12 +199,12 @@ export function UserCenterView({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="user-goal-title" className="text-[12px] font-[650] text-ink-soft">
+              <label htmlFor="user-goal-title" className="text-[12.5px] font-semibold text-ink-soft">
                 当前阶段目标
               </label>
               <input
                 id="user-goal-title"
-                className={FIELD_INPUT_CLASS}
+                className="field-input"
                 value={goalTitle}
                 onChange={(e) => setGoalTitle(e.target.value)}
                 placeholder="输入你的核心学习目标"
@@ -213,13 +212,13 @@ export function UserCenterView({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="user-goal-desc" className="text-[12px] font-[650] text-ink-soft">
+              <label htmlFor="user-goal-desc" className="text-[12.5px] font-semibold text-ink-soft">
                 目标背景说明
               </label>
               <textarea
                 id="user-goal-desc"
                 rows={2}
-                className={`${FIELD_INPUT_CLASS} resize-none`}
+                className="field-input resize-none"
                 value={goalDescription}
                 onChange={(e) => setGoalDescription(e.target.value)}
                 placeholder="补充考试时间、项目场景或期望达成标准"
@@ -228,7 +227,10 @@ export function UserCenterView({
 
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="user-weekly-hours" className="text-[12px] font-[650] text-ink-soft">
+                <label
+                  htmlFor="user-weekly-hours"
+                  className="text-[12.5px] font-semibold text-ink-soft"
+                >
                   每周可用时长（小时）
                 </label>
                 <input
@@ -236,19 +238,22 @@ export function UserCenterView({
                   type="number"
                   min={2}
                   max={30}
-                  className={FIELD_INPUT_CLASS}
+                  className="field-input"
                   value={weeklyHours}
                   onChange={(e) => setWeeklyHours(Number(e.target.value))}
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="user-explain-style" className="text-[12px] font-[650] text-ink-soft">
+                <label
+                  htmlFor="user-explain-style"
+                  className="text-[12.5px] font-semibold text-ink-soft"
+                >
                   AI 默认讲解风格
                 </label>
                 <select
                   id="user-explain-style"
-                  className={FIELD_INPUT_CLASS}
+                  className="field-input"
                   value={style}
                   onChange={(e) =>
                     setStyle(e.target.value as LearnerProfile["explanationStyle"])
@@ -261,14 +266,14 @@ export function UserCenterView({
               </div>
             </div>
 
-            <div className="rounded-[12px] border border-[var(--line)] bg-[#f7f9f4] px-3.5 py-2.5 text-[12px] text-muted">
+            <div className="rounded-[12px] border border-line bg-surface-subtle px-3.5 py-2.5 text-[12.5px] text-muted">
               <strong className="font-semibold text-ink-soft">
                 {EXPLANATION_STYLE_LABELS[style].title}：
               </strong>
               {EXPLANATION_STYLE_LABELS[style].desc}
             </div>
 
-            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-[var(--line)] bg-white px-3.5 py-3">
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-line bg-surface-subtle px-3.5 py-3">
               <div>
                 <strong className="block text-[13px] font-semibold text-ink">
                   每日学习与复习提醒
@@ -281,7 +286,7 @@ export function UserCenterView({
                 type="checkbox"
                 checked={remindersEnabled}
                 onChange={(e) => setRemindersEnabled(e.target.checked)}
-                className="h-4 w-4 accent-[#2c7a4b]"
+                className="h-4 w-4 accent-emerald"
               />
             </label>
 
@@ -304,28 +309,28 @@ export function UserCenterView({
         {/* Right Column: Overview & Data Privacy */}
         <div className="flex flex-col gap-5">
           <motion.section className={CARD_CLASS} variants={staggerItem}>
-            <h3 className="m-0 mb-3.5 text-[15px] font-bold text-ink">学习资产概览</h3>
+            <h3 className="m-0 mb-3.5 text-[15.5px] font-bold text-ink">学习资产概览</h3>
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-[12px] border border-[var(--line)] bg-[#f9fbf7] p-3">
-                <span className="text-[11.5px] text-muted">今日任务进度</span>
-                <strong className="mt-1 block text-[18px] font-bold text-forest tabular-nums">
+              <div className="rounded-[12px] border border-line bg-surface-subtle p-3">
+                <span className="text-[12px] text-muted">今日任务进度</span>
+                <strong className="mt-1 block text-[18px] font-bold text-ink tabular-nums">
                   {completedToday} / {totalToday}
                 </strong>
               </div>
-              <div className="rounded-[12px] border border-[var(--line)] bg-[#f9fbf7] p-3">
-                <span className="text-[11.5px] text-muted">本周目标进度</span>
-                <strong className="mt-1 block text-[18px] font-bold text-forest tabular-nums">
+              <div className="rounded-[12px] border border-line bg-surface-subtle p-3">
+                <span className="text-[12px] text-muted">本周目标进度</span>
+                <strong className="mt-1 block text-[18px] font-bold text-emerald tabular-nums">
                   {db.goal.weeklyProgress}%
                 </strong>
               </div>
-              <div className="rounded-[12px] border border-[var(--line)] bg-[#f9fbf7] p-3">
-                <span className="text-[11.5px] text-muted">已索引资料</span>
+              <div className="rounded-[12px] border border-line bg-surface-subtle p-3">
+                <span className="text-[12px] text-muted">已索引资料</span>
                 <strong className="mt-1 block text-[18px] font-bold text-ink tabular-nums">
                   {db.materials.length} 份
                 </strong>
               </div>
-              <div className="rounded-[12px] border border-[var(--line)] bg-[#f9fbf7] p-3">
-                <span className="text-[11.5px] text-muted">历史测评次数</span>
+              <div className="rounded-[12px] border border-line bg-surface-subtle p-3">
+                <span className="text-[12px] text-muted">历史测评次数</span>
                 <strong className="mt-1 block text-[18px] font-bold text-ink tabular-nums">
                   {db.assessmentHistory.length} 次
                 </strong>
@@ -351,25 +356,45 @@ export function UserCenterView({
           </motion.section>
 
           <motion.section className={CARD_CLASS} variants={staggerItem}>
-            <h3 className="m-0 text-[15px] font-bold text-ink">数据与隐私</h3>
+            <h3 className="m-0 text-[15.5px] font-bold text-ink">数据与隐私</h3>
             <p className="mt-1.5 mb-4 text-[12.5px] leading-[1.6] text-muted">
               你的学习画像、上传资料索引与测评记录仅保存在当前本地工作台，可随时导出备份或恢复默认演示数据。
             </p>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <a
                 href="/api/export"
                 className="button secondary compact no-underline"
               >
                 <Icon name="download" size={14} /> 导出 JSON 数据
               </a>
-              <button
-                type="button"
-                className="button ghost compact"
-                disabled={resetting}
-                onClick={() => void handleReset()}
-              >
-                <Icon name="refresh" size={14} /> {resetting ? "重置中…" : "重置演示数据"}
-              </button>
+              {!confirmReset ? (
+                <button
+                  type="button"
+                  className="button ghost compact text-red hover:bg-[var(--red-bg)] hover:text-red"
+                  disabled={resetting}
+                  onClick={() => setConfirmReset(true)}
+                >
+                  <Icon name="refresh" size={14} /> 重置演示数据
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    className="button secondary compact"
+                    onClick={() => setConfirmReset(false)}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="button danger compact"
+                    disabled={resetting}
+                    onClick={() => void handleReset()}
+                  >
+                    {resetting ? "重置中…" : "确认重置"}
+                  </button>
+                </div>
+              )}
             </div>
           </motion.section>
         </div>

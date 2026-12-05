@@ -6,7 +6,6 @@ import type { PlanTask, ViewId, WorkspaceDatabase } from "@/lib/types";
 import { useUIStore } from "@/store";
 import {
   EASE_EDITORIAL,
-  SPRING_SNAPPY,
   staggerContainer,
   staggerItem,
 } from "../motion-primitives";
@@ -95,12 +94,12 @@ export function TodayView({
     >
       {/* Editorial Top Strip — No Cards */}
       <motion.header
-        className="flex flex-col justify-between gap-6 border-b border-[var(--line)] pb-6 md:flex-row md:items-end"
+        className="flex flex-col justify-between gap-6 border-b border-line pb-6 md:flex-row md:items-end"
         variants={staggerItem}
       >
         <div>
           <div className="eyebrow">
-            <span />
+            <span aria-hidden="true" />
             12月5日 · 星期六 · 第 49 周
           </div>
           <h1 className="m-0 text-[clamp(26px,2.8vw,34px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
@@ -108,33 +107,34 @@ export function TodayView({
           </h1>
           <p className="mt-1.5 mb-0 text-[13.5px] text-muted">
             今天把「依赖注入」从看懂练到会用，还剩{" "}
-            <strong className="font-semibold text-ink">{remainingMinutes} 分钟</strong> 即可清空今日路径。
+            <strong className="font-semibold text-ink">{remainingMinutes} 分钟</strong>{" "}
+            即可清空今日路径。
           </p>
         </div>
 
         {/* Pure Typographic KPIs — Hairline Divided */}
-        <div className="flex flex-none items-center gap-6">
+        <div className="flex flex-none items-center gap-5 sm:gap-6">
           <div>
-            <span className="block text-[11px] text-muted-light">今日专注</span>
+            <span className="block text-[11.5px] text-muted">今日专注</span>
             <strong className="font-serif text-[26px] leading-none font-normal text-ink tabular-nums">
               {db.profile.todayFocusMinutes}
-              <small className="ml-0.5 font-sans text-[11.5px] text-muted">m</small>
+              <small className="ml-0.5 font-sans text-[12px] text-muted">m</small>
             </strong>
           </div>
-          <span className="h-7 w-px bg-[var(--line)]" />
+          <span className="h-7 w-px bg-line" aria-hidden="true" />
           <div>
-            <span className="block text-[11px] text-muted-light">连续学习</span>
+            <span className="block text-[11.5px] text-muted">连续学习</span>
             <strong className="font-serif text-[26px] leading-none font-normal text-ink tabular-nums">
               {db.profile.streakDays}
-              <small className="ml-0.5 font-sans text-[11.5px] text-muted">天</small>
+              <small className="ml-0.5 font-sans text-[12px] text-muted">天</small>
             </strong>
           </div>
-          <span className="h-7 w-px bg-[var(--line)]" />
+          <span className="h-7 w-px bg-line" aria-hidden="true" />
           <div>
-            <span className="block text-[11px] text-muted-light">本周目标</span>
+            <span className="block text-[11.5px] text-muted">本周目标</span>
             <strong className="font-serif text-[26px] leading-none font-normal text-emerald tabular-nums">
               {db.goal.weeklyProgress}
-              <small className="ml-0.5 font-sans text-[11.5px] text-emerald">%</small>
+              <small className="ml-0.5 font-sans text-[12px] text-emerald">%</small>
             </strong>
           </div>
         </div>
@@ -143,23 +143,24 @@ export function TodayView({
       {/* Focal Centerpiece: Built-in Focus Session Bar + Pomodoro Timer */}
       {activeTask && (
         <motion.section
-          className="mt-6 flex flex-col justify-between gap-6 rounded-[20px] bg-forest px-7 py-6 text-[#f5f9f2] shadow-forest lg:flex-row lg:items-center"
+          className="mt-6 flex flex-col justify-between gap-6 rounded-[20px] bg-forest px-6 py-6 text-[#f5f9f2] shadow-forest sm:px-7 lg:flex-row lg:items-center"
           variants={staggerItem}
+          aria-label="当前专注任务"
         >
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium text-[rgba(240,247,237,0.72)]">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-lime">
-                <i className="h-1.5 w-1.5 rounded-full bg-lime" />
+            <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-[rgba(240,247,237,0.84)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-0.5 text-lime">
+                <i className="h-1.5 w-1.5 rounded-full bg-lime" aria-hidden="true" />
                 {timerRunning ? "专注进行中" : "当前建议优先"}
               </span>
               <span>预计 {activeTask.durationMinutes} 分钟</span>
-              <span>·</span>
+              <span aria-hidden="true">·</span>
               <span>{activeTask.type}</span>
             </div>
             <h2 className="mt-2.5 mb-1.5 text-[22px] leading-[1.3] font-bold tracking-[-0.02em] text-white">
               {activeTask.title}
             </h2>
-            <p className="m-0 max-w-[520px] text-[13px] leading-[1.6] text-[rgba(240,247,237,0.72)]">
+            <p className="m-0 max-w-[520px] text-[13.5px] leading-[1.6] text-[rgba(240,247,237,0.84)]">
               {activeTask.description}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -184,31 +185,35 @@ export function TodayView({
           </div>
 
           {/* Interactive Focus Timer */}
-          <div className="flex flex-none flex-col items-start gap-2.5 border-t border-white/10 pt-4 lg:items-end lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
-            <div className="flex items-center gap-1">
+          <div className="flex flex-none flex-col items-start gap-2.5 border-t border-white/14 pt-4 lg:items-end lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
+            <div className="flex items-center gap-1" role="group" aria-label="专注时长预设">
               {[15, 25, 45].map((mins) => (
                 <button
                   key={mins}
                   type="button"
+                  aria-pressed={focusPreset === mins}
                   onClick={() => selectPreset(mins)}
-                  className={`rounded-[6px] border-0 px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                  className={`min-h-[28px] rounded-[7px] border-0 px-2.5 py-0.5 font-mono text-[11.5px] transition-colors ${
                     focusPreset === mins
-                      ? "bg-white/18 font-semibold text-lime"
-                      : "bg-transparent text-white/50 hover:text-white/80"
+                      ? "bg-white/20 font-semibold text-lime"
+                      : "bg-transparent text-white/75 hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   {mins}m
                 </button>
               ))}
             </div>
-            <div className="font-mono text-[40px] leading-none font-medium tracking-[-0.03em] text-white tabular-nums">
+            <div
+              className="font-mono text-[40px] leading-none font-medium tracking-[-0.03em] text-white tabular-nums"
+              aria-live="off"
+            >
               {formatClock(secondsLeft)}
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setTimerRunning((r) => !r)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-white/20 bg-white/10 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-white/18"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[9px] border border-white/24 bg-white/12 px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/20"
               >
                 <Icon name={timerRunning ? "clock" : "play"} size={13} />
                 {timerRunning ? "暂停计时" : "开始专注"}
@@ -216,7 +221,7 @@ export function TodayView({
               <button
                 type="button"
                 onClick={() => selectPreset(focusPreset)}
-                className="inline-flex h-8 items-center rounded-[8px] border-0 bg-transparent px-2 text-[12px] text-white/55 transition-colors hover:text-white"
+                className="inline-flex min-h-[34px] items-center rounded-[9px] border-0 bg-transparent px-2.5 text-[12.5px] text-white/80 transition-colors hover:bg-white/10 hover:text-white"
               >
                 重置
               </button>
@@ -229,8 +234,8 @@ export function TodayView({
       <motion.section className="mt-8" variants={staggerItem}>
         <div className="flex items-baseline justify-between gap-4 pb-3">
           <div className="flex items-baseline gap-3">
-            <h3 className="m-0 text-[15px] font-bold text-ink">今日路径</h3>
-            <span className="font-mono text-[12px] text-muted-light">
+            <h2 className="m-0 text-[15.5px] font-bold text-ink">今日路径</h2>
+            <span className="font-mono text-[12px] text-muted">
               {completedCount} / {db.todayTasks.length} 已完成
             </span>
           </div>
@@ -243,7 +248,7 @@ export function TodayView({
           </button>
         </div>
 
-        <div className="border-t border-[var(--line)]">
+        <div className="border-t border-line">
           {db.todayTasks.map((task, index) => {
             const done = task.completed;
             const isFocused = activeTask?.id === task.id && !done;
@@ -251,8 +256,8 @@ export function TodayView({
               <motion.div
                 key={task.id}
                 layout
-                className={`group flex items-center gap-4 border-b border-[var(--line)] px-3 py-3.5 transition-colors duration-150 ${
-                  isFocused ? "bg-[#f2f7f3]" : "hover:bg-[#f6f7f2]"
+                className={`group flex flex-wrap items-center gap-3.5 border-b border-line px-3 py-3.5 transition-colors duration-150 sm:flex-nowrap sm:gap-4 ${
+                  isFocused ? "bg-surface-tint" : "hover:bg-surface-hover"
                 }`}
               >
                 <motion.button
@@ -261,29 +266,29 @@ export function TodayView({
                     done ? "!border-forest !bg-forest !text-lime" : ""
                   }`}
                   type="button"
-                  aria-label={done ? `标记${task.title}为未完成` : `完成${task.title}`}
+                  aria-label={done ? `标记「${task.title}」为未完成` : `完成「${task.title}」`}
                   aria-pressed={done}
                   onClick={() => onToggleTodayTask(task.id, !done)}
                 >
-                  {done && <Icon name="check" size={12} />}
+                  {done && <Icon name="check" size={13} />}
                 </motion.button>
 
-                <span className="w-5 flex-none font-mono text-[11.5px] text-muted-light">
+                <span className="w-5 flex-none font-mono text-[12px] text-muted">
                   {String(index + 1).padStart(2, "0")}
                 </span>
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`truncate text-[14px] font-semibold ${
-                        done ? "text-muted-light line-through" : "text-ink"
+                        done ? "text-muted line-through" : "text-ink"
                       }`}
                     >
                       {task.title}
                     </span>
                     <span className={`task-type type-${task.type}`}>{task.type}</span>
                     {isFocused && (
-                      <span className="text-[11px] font-semibold text-emerald">· 专注中</span>
+                      <span className="text-[11.5px] font-semibold text-emerald">· 专注中</span>
                     )}
                   </div>
                   <p className="mt-0.5 mb-0 truncate text-[12.5px] text-muted">
@@ -291,12 +296,12 @@ export function TodayView({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3 text-[12px] text-muted-light">
+                <div className="ml-auto flex items-center gap-3 text-[12px] text-muted">
                   <span className="font-mono tabular-nums">{task.durationMinutes}m</span>
                   {!done && !isFocused && (
                     <button
                       type="button"
-                      className="rounded-[7px] border border-transparent px-2 py-1 text-[11.5px] font-medium text-muted opacity-0 transition-all group-hover:border-[var(--line)] group-hover:bg-white group-hover:text-ink group-hover:opacity-100"
+                      className="min-h-[28px] rounded-[7px] border border-line bg-paper px-2.5 py-1 text-[12px] font-medium text-ink-soft transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 hover:border-line-strong hover:text-ink"
                       onClick={() => setFocusedTaskId(task.id)}
                     >
                       设为当前
@@ -329,14 +334,14 @@ export function TodayView({
           <div className="flex items-center gap-2 text-[12px] font-semibold text-emerald">
             <Icon name="sparkles" size={14} />
             <span>AI 学情洞察</span>
-            <span className="font-normal text-muted-light">
+            <span className="font-normal text-muted">
               · 置信度 {db.knowledgePoints[1]?.confidence ?? 82}%
             </span>
           </div>
           <h3 className="mt-2 mb-1.5 text-[17px] leading-[1.4] font-bold text-ink">
             薄弱点不在语法，而在「何时选哪种注入」。
           </h3>
-          <p className="m-0 text-[13px] leading-[1.65] text-muted">
+          <p className="m-0 text-[13.5px] leading-[1.65] text-muted">
             昨天 2 道错题均发生在可选依赖与必需依赖的判断，且平均犹豫 18s。建议先明确二分规则，再进入代码练习。
           </p>
 
@@ -347,7 +352,8 @@ export function TodayView({
               value={quickQuestion}
               onChange={(e) => setQuickQuestion(e.target.value)}
               placeholder="随时记下你的疑问，直接问伴学助手…"
-              className="h-9 min-w-0 flex-1 rounded-[9px] border border-[var(--line-strong)] bg-white px-3 text-[13px] text-ink outline-none placeholder:text-muted-light focus:border-emerald"
+              aria-label="向伴学助手快速提问"
+              className="field-input h-9 min-w-0 flex-1"
             />
             <button
               type="submit"
@@ -359,11 +365,11 @@ export function TodayView({
           </form>
         </div>
 
-        <div className="hidden bg-[var(--line)] lg:block" />
+        <div className="hidden bg-line lg:block" aria-hidden="true" />
 
         <div className="flex flex-col justify-between">
           <div className="flex items-baseline justify-between">
-            <h3 className="m-0 text-[14px] font-bold text-ink">本周投入节律</h3>
+            <h3 className="m-0 text-[14.5px] font-bold text-ink">本周投入节律</h3>
             <button
               type="button"
               className="text-button"
@@ -372,7 +378,11 @@ export function TodayView({
               周报 <Icon name="arrowUpRight" size={13} />
             </button>
           </div>
-          <div className="mt-5 flex h-[88px] items-end justify-between gap-2">
+          <div
+            className="mt-5 flex h-[88px] items-end justify-between gap-2"
+            role="img"
+            aria-label="本周周一至周日每日投入节律柱状图"
+          >
             {db.weeklyRhythm.map((height, index) => (
               <div
                 className="flex h-full flex-1 flex-col items-center justify-end gap-2"
@@ -382,23 +392,23 @@ export function TodayView({
                   <motion.i
                     className={`block min-h-[4px] w-[14px] rounded-[4px_4px_2px_2px] ${
                       index === 4
-                        ? "bg-forest"
+                        ? "bg-emerald"
                         : index < 4
-                          ? "bg-[#95c6a4]"
-                          : "bg-[#e5e9e3]"
+                          ? "bg-mint-deep"
+                          : "bg-surface-hover"
                     }`}
                     initial={{ height: 0 }}
                     animate={{ height: `${height}%` }}
                     transition={{
-                      duration: 0.6,
-                      delay: 0.06 + index * 0.04,
+                      duration: 0.5,
+                      delay: 0.05 + index * 0.03,
                       ease: EASE_EDITORIAL,
                     }}
                   />
                 </div>
                 <span
-                  className={`text-[11px] ${
-                    index === 4 ? "font-bold text-forest" : "text-muted-light"
+                  className={`text-[11.5px] ${
+                    index === 4 ? "font-bold text-emerald" : "text-muted"
                   }`}
                 >
                   {["一", "二", "三", "四", "五", "六", "日"][index]}
@@ -406,7 +416,7 @@ export function TodayView({
               </div>
             ))}
           </div>
-          <p className="mt-3 mb-0 text-[12px] text-muted">
+          <p className="mt-3 mb-0 text-[12.5px] text-muted">
             连续 5 天保持稳定节律，适合周六安排一次迁移测评。
           </p>
         </div>
@@ -481,20 +491,21 @@ export function PlanView({
     >
       {/* Editorial Header */}
       <motion.header
-        className="flex flex-col justify-between gap-4 border-b border-[var(--line)] pb-5 md:flex-row md:items-end"
+        className="flex flex-col justify-between gap-4 border-b border-line pb-5 md:flex-row md:items-end"
         variants={staggerItem}
       >
         <div>
           <div className="eyebrow">
-            <span />
+            <span aria-hidden="true" />
             11月30日 – 12月6日 · 第 49 周
           </div>
           <h1 className="m-0 text-[clamp(24px,2.5vw,30px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
             一周学习排程
           </h1>
-          <p className="mt-1 mb-0 text-[13px] text-muted">
+          <p className="mt-1 mb-0 text-[13.5px] text-muted">
             已排 <strong className="text-ink">{totalHours} 小时</strong>（目标{" "}
-            {db.profile.weeklyHoursTarget}h）· 完成 {totalDone} / {db.planTasks.length} 项 · 锁定任务不参与 AI 重排
+            {db.profile.weeklyHoursTarget}h）· 完成 {totalDone} / {db.planTasks.length}{" "}
+            项 · 锁定任务不参与 AI 重排
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -515,73 +526,76 @@ export function PlanView({
         </div>
       </motion.header>
 
-      {/* 7-Day Workload Matrix Strip */}
+      {/* 7-Day Workload Matrix Strip — Scrollable on compact widths */}
       <motion.section
-        className="mt-5 grid grid-cols-7 gap-2 border-b border-[var(--line)] pb-5"
+        className="mt-5 overflow-x-auto border-b border-line pb-5"
         aria-label="本周每日负荷"
         variants={staggerItem}
       >
-        {PLAN_DAYS.map((day) => {
-          const isSelected = selectedDay === day.day;
-          const tasksForDay = db.planTasks.filter((t) => t.day === day.day);
-          const mins = tasksForDay.reduce((s, t) => s + t.durationMinutes, 0);
-          const loadPct = Math.min(100, Math.round((mins / 90) * 100));
-          return (
-            <button
-              key={day.day}
-              type="button"
-              onClick={() => setSelectedDay(day.day)}
-              className={`relative flex flex-col items-start rounded-[12px] border px-3 py-2.5 text-left transition-all duration-150 ${
-                isSelected
-                  ? "border-forest bg-forest text-white shadow-sm"
-                  : "border-[var(--line)] bg-white text-ink hover:border-[var(--line-strong)]"
-              }`}
-            >
-              <div className="flex w-full items-center justify-between">
-                <span
-                  className={`text-[11px] font-medium ${
-                    isSelected ? "text-white/70" : "text-muted"
-                  }`}
-                >
-                  周{day.label}
-                </span>
-                {day.today && (
+        <div className="grid min-w-[540px] grid-cols-7 gap-2">
+          {PLAN_DAYS.map((day) => {
+            const isSelected = selectedDay === day.day;
+            const tasksForDay = db.planTasks.filter((t) => t.day === day.day);
+            const mins = tasksForDay.reduce((s, t) => s + t.durationMinutes, 0);
+            const loadPct = Math.min(100, Math.round((mins / 90) * 100));
+            return (
+              <button
+                key={day.day}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setSelectedDay(day.day)}
+                className={`relative flex flex-col items-start rounded-[12px] border px-3 py-2.5 text-left transition-all duration-150 ${
+                  isSelected
+                    ? "border-forest bg-forest text-white shadow-sm"
+                    : "border-line bg-paper text-ink hover:border-line-strong"
+                }`}
+              >
+                <div className="flex w-full items-center justify-between">
                   <span
-                    className={`rounded px-1 py-px text-[9.5px] font-bold ${
-                      isSelected ? "bg-lime text-forest" : "bg-[#e8f4ec] text-emerald"
+                    className={`text-[11.5px] font-medium ${
+                      isSelected ? "text-white/85" : "text-muted"
                     }`}
                   >
-                    今
+                    周{day.label}
                   </span>
-                )}
-              </div>
-              <strong className="mt-1 font-serif text-[22px] leading-none font-normal tabular-nums">
-                {day.date}
-              </strong>
-              <div className="mt-2.5 w-full">
-                <div
-                  className={`h-[3px] w-full overflow-hidden rounded-full ${
-                    isSelected ? "bg-white/20" : "bg-[#eaeee8]"
-                  }`}
-                >
-                  <i
-                    className={`block h-full rounded-full ${
-                      isSelected ? "bg-lime" : "bg-emerald"
-                    }`}
-                    style={{ width: `${loadPct}%` }}
-                  />
+                  {day.today && (
+                    <span
+                      className={`rounded px-1.5 py-px text-[11px] font-bold ${
+                        isSelected ? "bg-lime text-[#13251a]" : "bg-mint text-emerald"
+                      }`}
+                    >
+                      今
+                    </span>
+                  )}
                 </div>
-                <span
-                  className={`mt-1 block font-mono text-[10px] ${
-                    isSelected ? "text-white/75" : "text-muted-light"
-                  }`}
-                >
-                  {mins > 0 ? `${mins}m · ${tasksForDay.length}项` : "留白"}
-                </span>
-              </div>
-            </button>
-          );
-        })}
+                <strong className="mt-1 font-serif text-[22px] leading-none font-normal tabular-nums">
+                  {day.date}
+                </strong>
+                <div className="mt-2.5 w-full">
+                  <div
+                    className={`h-[3px] w-full overflow-hidden rounded-full ${
+                      isSelected ? "bg-white/24" : "bg-surface-hover"
+                    }`}
+                  >
+                    <i
+                      className={`block h-full rounded-full ${
+                        isSelected ? "bg-lime" : "bg-emerald"
+                      }`}
+                      style={{ width: `${loadPct}%` }}
+                    />
+                  </div>
+                  <span
+                    className={`mt-1 block font-mono text-[11px] ${
+                      isSelected ? "text-white/85" : "text-muted"
+                    }`}
+                  >
+                    {mins > 0 ? `${mins}m · ${tasksForDay.length}项` : "留白"}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </motion.section>
 
       {/* Split Workspace: Timeline + Inline Quick-Add | AI Adjustment Diff */}
@@ -591,7 +605,7 @@ export function PlanView({
       >
         <section className="min-w-0">
           <div className="flex items-center justify-between pb-3">
-            <h2 className="m-0 text-[15px] font-bold text-ink">{selectedLabel}日程</h2>
+            <h2 className="m-0 text-[15.5px] font-bold text-ink">{selectedLabel}日程</h2>
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -602,7 +616,7 @@ export function PlanView({
               </button>
               <button
                 type="button"
-                className="text-[12px] font-medium text-muted hover:text-ink"
+                className="min-h-[28px] rounded-[6px] border-0 bg-transparent px-1 text-[12.5px] font-medium text-muted hover:text-ink"
                 onClick={() => {
                   window.open("/api/export", "_blank");
                   notify("已触发学习计划与数据导出");
@@ -613,7 +627,7 @@ export function PlanView({
             </div>
           </div>
 
-          <div className="border-t border-[var(--line)]">
+          <div className="border-t border-line">
             <AnimatePresence mode="popLayout">
               {dayTasks.length > 0 ? (
                 dayTasks.map((task) => (
@@ -624,11 +638,11 @@ export function PlanView({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, height: 0 }}
                     transition={{ duration: 0.2 }}
-                    className={`flex items-center gap-3.5 border-b border-[var(--line)] px-2 py-3.5 transition-colors ${
-                      task.locked ? "bg-[#fcf9f0]" : "hover:bg-[#f6f7f2]"
+                    className={`flex items-center gap-3.5 border-b border-line px-2 py-3.5 transition-colors ${
+                      task.locked ? "bg-[var(--amber-bg)]" : "hover:bg-surface-hover"
                     }`}
                   >
-                    <span className="w-11 flex-none font-mono text-[12px] font-medium text-muted-light tabular-nums">
+                    <span className="w-11 flex-none font-mono text-[12px] font-medium text-muted tabular-nums">
                       {task.durationMinutes}m
                     </span>
                     <motion.button
@@ -638,15 +652,16 @@ export function PlanView({
                       }`}
                       type="button"
                       onClick={() => onTogglePlanTask(task.id, !task.completed)}
-                      aria-label={task.completed ? "标记未完成" : "标记完成"}
+                      aria-label={task.completed ? `标记「${task.title}」为未完成` : `完成「${task.title}」`}
+                      aria-pressed={task.completed}
                     >
-                      {task.completed && <Icon name="check" size={12} />}
+                      {task.completed && <Icon name="check" size={13} />}
                     </motion.button>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={`truncate text-[14px] font-semibold ${
-                            task.completed ? "text-muted-light line-through" : "text-ink"
+                            task.completed ? "text-muted line-through" : "text-ink"
                           }`}
                         >
                           {task.title}
@@ -654,19 +669,21 @@ export function PlanView({
                         <span className={`task-type type-${task.tag}`}>{task.tag}</span>
                       </div>
                       {task.locked && (
-                        <small className="text-[11px] text-amber">
+                        <small className="text-[11.5px] font-medium text-amber">
                           已锁定 · AI 调整时将保持不动
                         </small>
                       )}
                     </div>
                     <div className="flex items-center gap-1">
                       <button
-                        className={`grid h-7 w-7 place-items-center rounded-[7px] border transition-colors ${
+                        className={`grid h-8 w-8 place-items-center rounded-[8px] border transition-colors ${
                           task.locked
-                            ? "border-[#e9d7b3] bg-[#fdf5e4] text-amber"
-                            : "border-transparent bg-transparent text-muted-light hover:border-[var(--line)] hover:bg-white hover:text-ink"
+                            ? "border-[var(--amber-border)] bg-paper text-amber"
+                            : "border-transparent bg-transparent text-muted hover:border-line hover:bg-paper hover:text-ink"
                         }`}
                         type="button"
+                        aria-pressed={task.locked}
+                        aria-label={task.locked ? `解锁「${task.title}」` : `锁定「${task.title}」`}
                         onClick={() => onToggleLockTask(task.id, !task.locked)}
                         title={task.locked ? "点击解锁" : "锁定任务"}
                       >
@@ -677,7 +694,7 @@ export function PlanView({
                           className="delete-task-btn"
                           type="button"
                           onClick={() => onDeletePlanTask(task.id)}
-                          aria-label="删除任务"
+                          aria-label={`删除「${task.title}」`}
                         >
                           <Icon name="trash" size={14} />
                         </button>
@@ -694,19 +711,20 @@ export function PlanView({
           </div>
 
           {/* High-Frequency Inline Quick-Add Bar */}
-          <form onSubmit={handleQuickAdd} className="mt-4 flex items-center gap-2">
+          <form onSubmit={handleQuickAdd} className="mt-4 flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <input
               type="text"
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
               placeholder={`向${selectedLabel}快速添加一条任务，回车确认…`}
-              className="h-9 min-w-0 flex-1 rounded-[9px] border border-[var(--line-strong)] bg-white px-3 text-[13px] text-ink outline-none placeholder:text-muted-light focus:border-emerald"
+              aria-label={`向${selectedLabel}快速添加任务`}
+              className="field-input h-9 min-w-[200px] flex-1"
             />
             <select
               aria-label="预计时长"
               value={quickMinutes}
               onChange={(e) => setQuickMinutes(Number(e.target.value))}
-              className="h-9 rounded-[9px] border border-[var(--line-strong)] bg-white px-2.5 text-[12.5px] text-ink-soft outline-none"
+              className="field-input h-9 !w-auto"
             >
               <option value={15}>15 分钟</option>
               <option value={20}>20 分钟</option>
@@ -723,7 +741,7 @@ export function PlanView({
           </form>
         </section>
 
-        <div className="hidden bg-[var(--line)] lg:block" />
+        <div className="hidden bg-line lg:block" aria-hidden="true" />
 
         {/* Right Column: AI Plan Adjustment Diff */}
         <aside className="flex flex-col gap-6">
@@ -733,7 +751,7 @@ export function PlanView({
                 <Icon name="sparkles" size={14} />
                 动态调优建议 · {db.planAdjustment.ruleVersion}
               </span>
-              <span className="font-mono text-[11px] text-muted-light">
+              <span className="font-mono text-[11.5px] text-muted">
                 {db.planAdjustment.changes.length} 项变更
               </span>
             </div>
@@ -747,14 +765,14 @@ export function PlanView({
 
             {db.planAdjustment.status === "pending" ? (
               <>
-                <div className="mt-3 flex flex-col divide-y divide-[var(--line)] rounded-[12px] border border-[var(--line)] bg-white">
+                <div className="mt-3 flex flex-col divide-y divide-line rounded-[12px] border border-line bg-paper">
                   {db.planAdjustment.changes.map((chg) => (
                     <div className="flex items-start gap-2.5 p-3" key={chg.title}>
                       <span
-                        className={`mt-0.5 rounded px-1.5 py-[1px] text-[10.5px] font-bold ${
+                        className={`mt-0.5 rounded px-1.5 py-[2px] text-[11px] font-bold ${
                           chg.kind === "added"
-                            ? "bg-[#e7f4ec] text-emerald"
-                            : "bg-[#fcf1e3] text-amber"
+                            ? "bg-mint text-emerald"
+                            : "bg-[var(--amber-bg)] text-amber"
                         }`}
                       >
                         {chg.kind === "added" ? "+ 新增" : "→ 顺延"}
@@ -763,12 +781,12 @@ export function PlanView({
                         <strong className="block text-[13px] font-semibold text-ink">
                           {chg.title}
                         </strong>
-                        <small className="text-[11.5px] text-muted">{chg.detail}</small>
+                        <small className="text-[12px] text-muted">{chg.detail}</small>
                       </div>
                     </div>
                   ))}
                 </div>
-                <p className="mt-3 mb-0 text-[12px] leading-[1.6] text-muted">
+                <p className="mt-3 mb-0 text-[12.5px] leading-[1.6] text-muted">
                   依据：{db.planAdjustment.reason}
                 </p>
                 <div className="mt-3.5 flex gap-2">
@@ -791,7 +809,7 @@ export function PlanView({
               </>
             ) : (
               <div className="mt-2">
-                <p className="m-0 text-[12.5px] leading-[1.6] text-muted">
+                <p className="m-0 text-[13px] leading-[1.6] text-muted">
                   {db.planAdjustment.status === "accepted"
                     ? "补救任务已写入周六排程，支持随时一键撤回。"
                     : "原计划保持不变，本周期内不会重复打扰。"}
@@ -808,9 +826,9 @@ export function PlanView({
             )}
           </div>
 
-          <div className="border-t border-[var(--line)] pt-5">
-            <h4 className="m-0 text-[13px] font-bold text-ink">为什么这样排程？</h4>
-            <ol className="mt-3 mb-0 flex list-none flex-col gap-2.5 p-0 text-[12.5px] leading-[1.55] text-muted">
+          <div className="border-t border-line pt-5">
+            <h4 className="m-0 text-[13.5px] font-bold text-ink">为什么这样排程？</h4>
+            <ol className="mt-3 mb-0 flex list-none flex-col gap-2.5 p-0 text-[12.5px] leading-[1.6] text-muted">
               <li>
                 <strong className="text-ink">01 先补先修：</strong>注解与反射是理解 Spring IoC 的前置。
               </li>

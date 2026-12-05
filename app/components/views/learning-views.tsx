@@ -6,7 +6,6 @@ import type { AssessmentQuestion, ViewId, WorkspaceDatabase } from "@/lib/types"
 import { useUIStore } from "@/store";
 import {
   EASE_EDITORIAL,
-  PageHeader,
   SPRING_SNAPPY,
   staggerContainer,
   staggerItem,
@@ -14,17 +13,17 @@ import {
 import { Icon } from "../ui-icon";
 
 const TONE_BADGE: Record<string, string> = {
-  strong: "bg-[#e7f4ec] text-[#24663f]",
-  growing: "bg-[#fcf3df] text-[#966519]",
-  weak: "bg-[#fdeee9] text-[#b84c35]",
-  new: "bg-[#f0f3ee] text-[#66746b]",
+  strong: "bg-mint text-emerald",
+  growing: "bg-[var(--amber-bg)] text-amber",
+  weak: "bg-[var(--orange-bg)] text-orange",
+  new: "bg-surface-hover text-muted",
 };
 
 const TONE_BAR: Record<string, string> = {
-  strong: "bg-[#2c7a4b]",
-  growing: "bg-[#d69e2e]",
-  weak: "bg-[#df744a]",
-  new: "bg-[#b9c4bc]",
+  strong: "bg-emerald",
+  growing: "bg-amber",
+  weak: "bg-orange",
+  new: "bg-muted-light",
 };
 
 export function DiagnosisView({
@@ -40,10 +39,15 @@ export function DiagnosisView({
   onAskAgent: (prompt: string) => void;
   onSubmitQuickCheck: (answer: number) => Promise<void>;
 }) {
+  const [filter, setFilter] = useState<"all" | "weak" | "growing" | "strong">("all");
   const [selected, setSelected] = useState<number | null>(db.diagnosisCheck.answer);
   const submitted = db.diagnosisCheck.submitted;
   const correctAnswer = 1;
-  const latestFail = db.evidence.find((e) => e.outcome === "fail") ?? db.evidence[0];
+
+  const filteredPoints =
+    filter === "all"
+      ? db.knowledgePoints
+      : db.knowledgePoints.filter((kp) => kp.tone === filter);
 
   return (
     <motion.div
@@ -52,303 +56,238 @@ export function DiagnosisView({
       initial="hidden"
       animate="show"
     >
-      <PageHeader
-        eyebrow="实时学情诊断 · 证据驱动"
-        title="先看清会什么，再决定学什么"
-        description="每一项掌握度结论都关联具体作答与学习行为证据，支持随时验证并刷新置信度。"
-        actions={
-          <>
-            <span className="status-chip complete">
-              <i className="h-[6px] w-[6px] rounded-full bg-emerald" /> 诊断已完成
-            </span>
-            <motion.button
-              whileHover={{ y: -1 }}
-              whileTap={{ scale: 0.97 }}
-              className="button secondary compact"
-              type="button"
-              onClick={() => onAskAgent("根据我的诊断报告，重新分析我的薄弱点")}
-            >
-              <Icon name="refresh" size={14} /> AI 复核诊断
-            </motion.button>
-          </>
-        }
-      />
-
-      <motion.div
-        className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.85fr)]"
+      {/* Editorial Top Score Banner — Zero Cards */}
+      <motion.header
+        className="flex flex-col justify-between gap-6 border-b border-[var(--line)] pb-6 md:flex-row md:items-end"
         variants={staggerItem}
       >
-        <section className="card p-5">
-          <div className="card-heading">
-            <div>
-              <span className="section-kicker">掌握图谱</span>
-              <h3>Java 与 Spring Boot 知识点掌握</h3>
-            </div>
-            <div className="flex items-baseline gap-0.5 tabular-nums">
-              <strong className="font-serif text-[28px] leading-none font-normal text-forest">
-                {overallMastery}
-              </strong>
-              <span className="text-[12px] font-medium text-muted-light">/100</span>
-            </div>
+        <div className="max-w-[580px]">
+          <div className="eyebrow">
+            <span />
+            实时学情诊断 · 基于 {db.evidence.length} 条学习证据
           </div>
+          <h1 className="m-0 text-[clamp(24px,2.6vw,32px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
+            基础概念已建立，实践迁移仍需补强。
+          </h1>
+          <p className="mt-1.5 mb-0 text-[13.5px] text-muted">
+            优先修复「依赖注入方式」和「Bean 生命周期」，再推进配置管理与 AOP 基础。
+          </p>
+        </div>
 
-          <div className="mt-4 flex items-center gap-4 rounded-[14px] border border-[#dce7df] bg-[#f4faf6] p-4">
-            <div
-              className="flex h-[70px] w-[70px] flex-none flex-col items-center justify-center rounded-full"
-              style={{
-                background: `radial-gradient(circle at center, #ffffff 59%, transparent 60%), conic-gradient(#2c7a4b 0 ${overallMastery}%, #dce8df ${overallMastery}% 100%)`,
-              }}
-            >
-              <span className="text-[10px] font-medium text-muted-light">整体</span>
-              <strong className="font-serif text-[20px] leading-none font-normal text-forest tabular-nums">
-                {overallMastery}
-              </strong>
-            </div>
-            <div className="min-w-0 flex-1">
-              <strong className="block text-[13.5px] font-semibold text-ink">
-                基础概念已建立，实践迁移证据仍需补强
-              </strong>
-              <p className="mt-1 mb-0 text-[12px] leading-[1.55] text-muted">
-                优先修复「依赖注入方式」和「Bean 生命周期」，再顺次推进配置管理与 AOP 基础。
-              </p>
-            </div>
-            <span className="hidden flex-none rounded-[8px] bg-[#e3f3e8] px-2.5 py-1 text-[11.5px] font-semibold text-emerald sm:inline-flex">
-              +6 本周
-            </span>
+        <div className="flex flex-none items-baseline gap-4">
+          <div className="text-right">
+            <span className="block text-[11px] text-muted-light">综合掌握度</span>
+            <strong className="font-serif text-[46px] leading-none font-normal text-forest tabular-nums">
+              {overallMastery}
+              <small className="ml-0.5 font-sans text-[13px] font-medium text-muted-light">
+                /100
+              </small>
+            </strong>
           </div>
+          <button
+            className="button secondary compact"
+            type="button"
+            onClick={() => onAskAgent("根据我的诊断报告，重新分析我的薄弱点")}
+          >
+            <Icon name="refresh" size={14} /> AI 复核
+          </button>
+        </div>
+      </motion.header>
 
-          <div className="mt-4 flex flex-col gap-3.5">
-            {db.knowledgePoints.map((point, index) => (
-              <div
-                className="rounded-[12px] border border-[#edf1eb] bg-[#fbfcf9] p-3.5"
-                key={point.id}
+      {/* Filter Bar + Structured Evidence Table (No Card Boxes) */}
+      <motion.section className="mt-6" variants={staggerItem}>
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: "全部知识点" },
+                { id: "weak", label: "薄弱项" },
+                { id: "growing", label: "提升中" },
+                { id: "strong", label: "已掌握" },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setFilter(item.id)}
+                className={`rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
+                  filter === item.id
+                    ? "border-forest bg-forest text-white"
+                    : "border-line bg-paper text-muted hover:text-ink"
+                }`}
               >
-                <div className="flex items-center gap-2">
-                  <span className={`knowledge-dot ${point.tone}`} />
-                  <strong className="text-[13.5px] font-semibold text-ink">{point.name}</strong>
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => onNavigate("plan")}
+          >
+            查看补救排程 <Icon name="arrowRight" size={13} />
+          </button>
+        </div>
+
+        <div className="border-t border-[var(--line)]">
+          {filteredPoints.map((point, index) => (
+            <div
+              key={point.id}
+              className="group grid grid-cols-1 items-center gap-3 border-b border-[var(--line)] py-4 transition-colors hover:bg-surface-hover md:grid-cols-[190px_120px_minmax(0,1fr)_auto]"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className={`knowledge-dot ${point.tone}`} />
+                <div>
+                  <strong className="block text-[14px] font-semibold text-ink">
+                    {point.name}
+                  </strong>
                   <span
-                    className={`rounded-[6px] px-2 py-[2px] text-[10.5px] font-semibold ${TONE_BADGE[point.tone] ?? TONE_BADGE.new}`}
+                    className={`mt-0.5 inline-block rounded px-1.5 py-px text-[10px] font-semibold ${TONE_BADGE[point.tone] ?? TONE_BADGE.new}`}
                   >
                     {point.status}
                   </span>
-                  <strong className="ml-auto font-mono text-[12.5px] font-semibold text-ink tabular-nums">
-                    {point.score > 0 ? `${point.score}%` : "—"}
-                  </strong>
                 </div>
-                <div className="mt-2 h-[6px] overflow-hidden rounded-full bg-[#e8ede7]">
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
                   <motion.i
-                    className={`block h-full rounded-[inherit] ${TONE_BAR[point.tone] ?? TONE_BAR.new}`}
+                    className={`block h-full rounded-full ${TONE_BAR[point.tone] ?? TONE_BAR.new}`}
                     initial={{ width: 0 }}
                     animate={{ width: `${point.score}%` }}
-                    transition={{
-                      duration: 0.72,
-                      delay: 0.06 + index * 0.05,
-                      ease: EASE_EDITORIAL,
-                    }}
+                    transition={{ duration: 0.65, delay: index * 0.04, ease: EASE_EDITORIAL }}
                   />
                 </div>
-                <p className="mt-2 mb-0 text-[12px] leading-[1.55] text-muted">{point.note}</p>
+                <span className="w-8 text-right font-mono text-[12px] font-semibold text-ink tabular-nums">
+                  {point.score > 0 ? `${point.score}%` : "—"}
+                </span>
+              </div>
+
+              <p className="m-0 text-[12.5px] leading-[1.55] text-muted">{point.note}</p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="rounded-[7px] border border-line bg-paper px-2.5 py-1 text-[11.5px] font-medium text-ink-soft hover:border-[var(--line-strong)] hover:text-forest"
+                  onClick={() => onAskAgent(`帮我解释「${point.name}」的掌握依据和提升建议`)}
+                >
+                  问依据
+                </button>
+                {point.tone === "weak" && (
+                  <button
+                    type="button"
+                    className="rounded-[7px] bg-forest px-2.5 py-1 text-[11.5px] font-semibold text-lime hover:bg-forest-2"
+                    onClick={() => onNavigate("tutor")}
+                  >
+                    去补救
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </motion.section>
+
+      {/* Bottom: Evidence Timeline + Inline 2-Min Verification */}
+      <motion.section
+        className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(260px,0.8fr)_1px_minmax(0,1.2fr)]"
+        variants={staggerItem}
+      >
+        <div>
+          <span className="section-kicker">近期证据链</span>
+          <h3 className="mt-1 mb-3 text-[15px] font-bold text-ink">系统如何得出结论</h3>
+          <div className="flex flex-col gap-3">
+            {db.evidence.slice(0, 4).map((item) => (
+              <div key={item.id} className="flex items-start gap-2.5 text-[12.5px]">
+                <i
+                  className={`mt-1.5 h-2 w-2 flex-none rounded-full ${
+                    item.outcome === "fail" ? "bg-orange" : "bg-emerald"
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="font-medium text-ink">{item.summary}</strong>
+                    <span className="text-[11px] text-muted-light">{item.timeLabel}</span>
+                  </div>
+                  <p className="mt-0.5 mb-0 text-[12px] text-muted">{item.detail}</p>
+                </div>
               </div>
             ))}
           </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[var(--line)] pt-4">
-            <motion.button
-              whileTap={{ scale: 0.97 }}
-              className="button primary compact"
-              type="button"
-              onClick={() => onNavigate("plan")}
-            >
-              查看补救计划 <Icon name="arrowRight" size={14} />
-            </motion.button>
-            <button
-              className="button secondary compact"
-              type="button"
-              onClick={() => onAskAgent("帮我解释诊断报告中依赖注入薄弱的具体证据")}
-            >
-              查看判定依据
-            </button>
-          </div>
-        </section>
-
-        <div className="flex flex-col gap-4">
-          <section className="card p-5">
-            <div className="card-heading items-center">
-              <div>
-                <span className="section-kicker">证据链</span>
-                <h3>薄弱点证据</h3>
-              </div>
-              <span className="duration-badge">{db.evidence.length} 条</span>
-            </div>
-            {latestFail && (
-              <div className="mt-3.5 flex items-start gap-2.5 rounded-[12px] border border-[#f2d6cc] bg-[#fdf5f2] p-3.5">
-                <span className="mt-0.5 grid h-7 w-7 flex-none place-items-center rounded-[8px] bg-[#fbe5dc] text-orange">
-                  <Icon name="alert" size={16} />
-                </span>
-                <div className="min-w-0">
-                  <small className="block text-[11px] font-semibold text-[#a84a31]">
-                    {latestFail.knowledgePointName} · 关键证据
-                  </small>
-                  <p className="mt-1 mb-0 text-[12.5px] leading-[1.55] text-ink-soft">
-                    {latestFail.detail}
-                  </p>
-                </div>
-              </div>
-            )}
-            <div className="mt-4 flex flex-col gap-2.5">
-              {db.evidence.slice(0, 4).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-start gap-2.5 text-[12.5px] leading-[1.45]"
-                >
-                  <i
-                    className={`mt-1.5 h-2 w-2 flex-none rounded-full ${
-                      item.outcome === "fail" ? "bg-orange" : "bg-emerald"
-                    }`}
-                  />
-                  <span className="w-12 flex-none text-[11.5px] text-muted-light">
-                    {item.timeLabel}
-                  </span>
-                  <strong className="font-medium text-ink-soft">{item.summary}</strong>
-                </div>
-              ))}
-            </div>
-            <button
-              className="text-button mt-4"
-              type="button"
-              onClick={() => onAskAgent("我想查看依赖注入薄弱点的完整证据记录")}
-            >
-              查看完整证据 <Icon name="arrowUpRight" size={14} />
-            </button>
-          </section>
-
-          <section className="flex items-center gap-3.5 rounded-[var(--radius-lg)] bg-[linear-gradient(135deg,#183022,#234230)] p-5 text-[#f4f8f0] shadow-forest">
-            <span className="font-serif text-[28px] leading-none text-lime opacity-90">01</span>
-            <div className="min-w-0 flex-1">
-              <small className="text-[11px] font-semibold text-lime">建议从这里开始</small>
-              <h3 className="mt-1 mb-1 text-[15px] leading-[1.35] font-bold">
-                用「必需 / 可选」二分法重新判断依赖
-              </h3>
-              <p className="m-0 text-[12px] text-[rgba(240,247,237,0.72)]">
-                预计 18 分钟 · 2 个示例 + 3 道变式题
-              </p>
-            </div>
-            <motion.button
-              whileHover={{ scale: 1.08 }}
-              whileTap={{ scale: 0.92 }}
-              type="button"
-              className="grid h-9 w-9 flex-none place-items-center rounded-full border-0 bg-lime text-forest"
-              onClick={() => onNavigate("tutor")}
-              aria-label="开始建议学习"
-            >
-              <Icon name="arrowRight" size={16} />
-            </motion.button>
-          </section>
         </div>
-      </motion.div>
 
-      <motion.section
-        className="card mt-4 grid grid-cols-1 gap-6 p-6 lg:grid-cols-[minmax(240px,0.75fr)_minmax(0,1.25fr)]"
-        variants={staggerItem}
-      >
-        <div className="flex flex-col justify-between">
-          <div>
-            <span className="eyebrow">
-              <span />
-              验证一下
+        <div className="hidden bg-[var(--line)] lg:block" />
+
+        <div className="rounded-[16px] border border-[var(--line-tint)] bg-surface-tint p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-semibold text-emerald">
+              即时验证 · 答对立即提升掌握度
             </span>
-            <h3 className="m-0 text-[19px] font-bold text-ink">2 分钟快速检查</h3>
-            <p className="mt-2 mb-0 text-[13px] leading-[1.6] text-muted">
-              提交后系统将实时更新你的「依赖注入方式」掌握度并写入证据链。
-            </p>
+            <span className="font-mono text-[11px] text-muted-light">QUICK CHECK</span>
           </div>
-          <span className="mt-4 inline-block font-mono text-[11px] font-semibold tracking-[0.08em] text-muted-light">
-            QUICK CHECK · 01
-          </span>
-        </div>
-
-        <div>
-          <p className="m-0 text-[15px] leading-[1.55] font-semibold text-ink">
+          <p className="mt-2.5 mb-3.5 text-[15px] leading-[1.5] font-bold text-ink">
             如果一个类必须依赖另一个 Bean 才能正常工作，下面哪种注入方式更合适？
           </p>
-          <div className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2">
             {["字段注入", "构造器注入", "Setter 注入", "方法注入"].map((option, index) => {
               const chosen = submitted ? db.diagnosisCheck.answer : selected;
               const isSelected = chosen === index;
               const isCorrect = submitted && index === correctAnswer;
               const isWrong = submitted && chosen === index && index !== correctAnswer;
               return (
-                <motion.button
+                <button
                   key={option}
-                  whileTap={!submitted ? { scale: 0.985 } : undefined}
-                  className={`flex items-center gap-2.5 rounded-[12px] border px-3.5 py-3 text-left text-[13.5px] font-medium transition-all duration-150 ${
+                  className={`flex items-center gap-2 rounded-[10px] border px-3 py-2.5 text-left text-[13px] font-medium transition-colors ${
                     isCorrect
-                      ? "border-[#8ecba1] bg-[#eef8f1] font-semibold text-[#1f5c37]"
+                      ? "border-[var(--line-tint)] bg-surface-tint font-semibold text-emerald"
                       : isWrong
-                        ? "border-[#ebada2] bg-[#fdf2f0] text-[#a33d2e]"
+                        ? "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
                         : isSelected
-                          ? "border-forest bg-[#f2f7f3] font-semibold text-forest"
-                          : "border-[var(--line)] bg-white text-ink-soft hover:border-[var(--line-strong)] hover:bg-[#f9faf7]"
+                          ? "border-forest bg-forest text-white"
+                          : "border-line bg-paper text-ink-soft hover:border-line-strong"
                   }`}
                   type="button"
                   onClick={() => !submitted && setSelected(index)}
                   disabled={submitted}
                 >
-                  <span
-                    className={`grid h-6 w-6 flex-none place-items-center rounded-[7px] font-mono text-[11.5px] font-bold ${
-                      isCorrect
-                        ? "bg-emerald text-white"
-                        : isWrong
-                          ? "bg-red text-white"
-                          : isSelected
-                            ? "bg-forest text-lime"
-                            : "bg-[#f1f4ee] text-muted"
-                    }`}
-                  >
+                  <span className="font-mono text-[11px] opacity-70">
                     {String.fromCharCode(65 + index)}
                   </span>
                   <span>{option}</span>
-                </motion.button>
+                </button>
               );
             })}
           </div>
           {submitted ? (
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className={`answer-feedback ${db.diagnosisCheck.correct ? "success" : "review"}`}
-            >
+            <div className={`answer-feedback ${db.diagnosisCheck.correct ? "success" : "review"}`}>
               <Icon
                 name={db.diagnosisCheck.correct ? "checkCircle" : "lightbulb"}
-                size={18}
+                size={17}
               />
               <div>
                 <strong>
                   {db.diagnosisCheck.correct
-                    ? "判断正确，掌握度与诊断置信度已同步提升。"
+                    ? "判断正确，掌握度与置信度已同步提升。"
                     : "还差一步：必需依赖优先使用构造器注入。"}
                 </strong>
                 <p>构造器会强制在对象创建时提供必需依赖，避免运行期出现空指针。</p>
               </div>
-            </motion.div>
+            </div>
           ) : (
-            <motion.button
-              whileTap={{ scale: 0.97 }}
-              className="button primary compact mt-4"
+            <button
+              className="button primary compact mt-3.5"
               type="button"
               onClick={() => selected !== null && onSubmitQuickCheck(selected)}
               disabled={selected === null}
             >
-              提交答案 <Icon name="arrowRight" size={14} />
-            </motion.button>
+              提交并刷新诊断 <Icon name="arrowRight" size={14} />
+            </button>
           )}
         </div>
       </motion.section>
     </motion.div>
   );
 }
-
-type TutorTab = "explain" | "code" | "check";
 
 const CODE_SAMPLE = `@Configuration
 public class CoffeeConfig {
@@ -364,9 +303,39 @@ public class CoffeeConfig {
   }
 }`;
 
+const TUTOR_STEPS = [
+  {
+    id: 0,
+    num: "01",
+    tag: "为什么需要",
+    title: "让「缺失依赖」在启动期提前暴露",
+    body: "字段注入可能让对象先创建成功，直到调用方法才抛出空指针。构造器注入会在应用启动时立即失败，问题更早、更清晰。",
+    highlightLines: [0, 1],
+    askPrompt: "为什么字段注入容易在运行期才暴露空指针，而构造器注入不会？",
+  },
+  {
+    id: 1,
+    num: "02",
+    tag: "核心判断口诀",
+    title: "先问：它是必需品还是可选项？",
+    body: "必需依赖优先使用构造器注入（并搭配 final 字段）；可选依赖再考虑 Setter 注入。字段注入虽然短，但隐藏了真实依赖。",
+    highlightLines: [3, 4, 5],
+    askPrompt: "再举两个真实业务里的例子，区分必需依赖和可选依赖",
+  },
+  {
+    id: 2,
+    num: "03",
+    tag: "代码装配过程",
+    title: "在 CoffeeMaker 中观察容器装配",
+    body: "把 CoffeeBean 写进 CoffeeMaker 的构造参数，Spring 检测到参数后会先准备 Bean 实例，再注入构造器完成对象创建。",
+    highlightLines: [8, 9, 10],
+    askPrompt: "Spring 容器是如何按依赖顺序先创建 CoffeeBean 再创建 CoffeeMaker 的？",
+  },
+];
+
 function renderHighlightedLine(line: string) {
   if (line.trim().startsWith("@")) {
-    return <span className="text-[#c7ee7a]">{line}</span>;
+    return <span className="text-[#c9f07c]">{line}</span>;
   }
   const tokens = line.split(
     /(\b(?:public|class|return|new)\b|\b(?:CoffeeConfig|CoffeeBean|ArabicaCoffeeBean|CoffeeMaker)\b)/g,
@@ -394,19 +363,22 @@ export function TutorView({
   db,
   notify,
   onNavigate,
+  onAskAgent,
   onSubmitTutorCheck,
   onQueueReview,
 }: {
   db: WorkspaceDatabase;
   notify: (message: string) => void;
   onNavigate: (view: ViewId) => void;
+  onAskAgent: (prompt: string) => void;
   onSubmitTutorCheck: (answer: number) => Promise<void>;
   onQueueReview: () => Promise<void>;
 }) {
-  const tab = useUIStore((s) => s.activeTutorTab);
-  const setTab = useUIStore((s) => s.setActiveTutorTab);
+  const [activeStep, setActiveStep] = useState<number>(2);
   const [selected, setSelected] = useState<number | null>(db.tutor.understandingAnswer);
   const checked = db.tutor.understandingChecked;
+
+  const highlightedLines = TUTOR_STEPS[activeStep]?.highlightLines ?? [];
 
   const copyCode = async () => {
     try {
@@ -417,12 +389,6 @@ export function TutorView({
     }
   };
 
-  const tabs: { id: TutorTab; label: string; icon: "lightbulb" | "code" | "checkCircle" }[] = [
-    { id: "explain", label: "分步讲解", icon: "lightbulb" },
-    { id: "code", label: "示例代码", icon: "code" },
-    { id: "check", label: "理解检查", icon: "checkCircle" },
-  ];
-
   return (
     <motion.div
       className="page-content"
@@ -430,466 +396,246 @@ export function TutorView({
       initial="hidden"
       animate="show"
     >
-      <PageHeader
-        eyebrow="当前任务 · 依赖注入"
-        title="把「构造器注入」真正讲明白"
-        description="AI 已结合当前任务、昨天的错题和已上传的 2 份资料生成这节结构化辅导。"
-        actions={
-          <span className="status-chip complete">
-            <Icon name="sparkles" size={14} /> 已核对 {Math.min(2, db.materials.length)} 份资料
-          </span>
-        }
-      />
-
-      <motion.div
-        className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(260px,0.75fr)]"
+      {/* Top Lesson Bar */}
+      <motion.header
+        className="flex flex-col justify-between gap-4 border-b border-[var(--line)] pb-5 md:flex-row md:items-end"
         variants={staggerItem}
       >
-        <section className="card overflow-hidden">
-          <div
-            className="flex gap-1 border-b border-[var(--line)] bg-[#f8faf6] p-2"
-            role="tablist"
-            aria-label="辅导内容"
+        <div>
+          <div className="eyebrow">
+            <span />
+            AI 分步精读 · Spring Boot 依赖注入 · 建议 18 分钟
+          </div>
+          <h1 className="m-0 text-[clamp(24px,2.5vw,30px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
+            把依赖从「藏起来」变成「写在门口」
+          </h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="button secondary compact"
+            onClick={() => onNavigate("library")}
           >
-            {tabs.map((item) => {
-              const isActive = tab === item.id;
+            <Icon name="bookOpen" size={14} /> 已引用 {Math.min(2, db.materials.length)} 份原文
+          </button>
+          <button
+            type="button"
+            className="button primary compact"
+            onClick={() => onNavigate("assessment")}
+          >
+            去模拟测评 <Icon name="arrowRight" size={14} />
+          </button>
+        </div>
+      </motion.header>
+
+      {/* Split-Pane Interactive Reading Studio (Left: Guided Narrative | Right: Linked Code + Mini-Check) */}
+      <motion.div
+        className="mt-6 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]"
+        variants={staggerItem}
+      >
+        {/* Left: Interactive Narrative Steps */}
+        <section className="flex flex-col">
+          <p className="mt-0 mb-5 text-[14px] leading-[1.75] text-ink-soft">
+            如果一个对象没有某个依赖就无法工作，就应该在创建它时明确要求这个依赖。点击下方任意步骤，右侧代码将自动高亮对应装配位置。
+          </p>
+
+          <div className="border-t border-[var(--line)]">
+            {TUTOR_STEPS.map((step) => {
+              const isCurrent = activeStep === step.id;
               return (
-                <button
-                  key={item.id}
-                  className={`relative flex flex-1 items-center justify-center rounded-[10px] border-0 bg-transparent px-3 py-2 text-[13px] font-semibold transition-colors duration-150 ${
-                    isActive ? "text-forest" : "text-muted hover:text-ink"
+                <div
+                  key={step.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveStep(step.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") setActiveStep(step.id);
+                  }}
+                  className={`cursor-pointer border-b border-[var(--line)] py-5 pl-4 transition-all ${
+                    isCurrent
+                      ? "border-l-2 border-l-emerald bg-surface-tint pr-4"
+                      : "border-l-2 border-l-transparent hover:bg-surface-hover"
                   }`}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setTab(item.id)}
                 >
-                  {isActive && (
-                    <motion.span
-                      layoutId="tutor-tab-pill"
-                      className="absolute inset-0 z-0 rounded-[10px] border border-[var(--line)] bg-white shadow-xs"
-                      transition={SPRING_SNAPPY}
-                    />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`font-serif text-[20px] leading-none ${
+                          isCurrent ? "text-emerald" : "text-muted-light"
+                        }`}
+                      >
+                        {step.num}
+                      </span>
+                      <span className="text-[11px] font-semibold tracking-[0.04em] text-muted-light">
+                        {step.tag}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-[6px] border border-line bg-paper px-2 py-0.5 text-[11px] font-medium text-muted hover:border-emerald hover:text-emerald"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAskAgent(step.askPrompt);
+                      }}
+                    >
+                      <Icon name="sparkles" size={11} /> 问 AI
+                    </button>
+                  </div>
+                  <h2 className="mt-2 mb-1.5 text-[16px] font-bold text-ink">{step.title}</h2>
+                  <p className="m-0 text-[13px] leading-[1.7] text-muted">{step.body}</p>
+                  {step.id === 1 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span className="rounded-[6px] bg-mint px-2.5 py-1 text-[11.5px] font-semibold text-emerald">
+                        必需依赖 → 构造器注入
+                      </span>
+                      <span className="rounded-[6px] bg-[var(--amber-bg)] px-2.5 py-1 text-[11.5px] font-semibold text-amber">
+                        可选依赖 → Setter 注入
+                      </span>
+                    </div>
                   )}
-                  <span className="relative z-[1] flex items-center gap-1.5">
-                    <Icon name={item.icon} size={15} /> {item.label}
-                  </span>
-                </button>
+                </div>
               );
             })}
           </div>
 
-          <div className="p-6">
-            <AnimatePresence mode="wait">
-              {tab === "explain" && (
-                <motion.div
-                  key="tab-explain"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22, ease: EASE_EDITORIAL }}
-                >
-                  <div className="flex items-start gap-4 rounded-[15px] border border-[#dce8df] bg-[#f4faf6] p-4">
-                    <span className="font-serif text-[30px] leading-none text-emerald">01</span>
-                    <div>
-                      <span className="section-kicker">核心直觉</span>
-                      <h2 className="mt-1 mb-1.5 text-[18px] leading-[1.35] font-bold text-ink">
-                        构造器注入，把依赖从「藏起来」变成「写在门口」。
-                      </h2>
-                      <p className="m-0 text-[13px] leading-[1.65] text-ink-soft">
-                        如果一个对象没有某个依赖就无法工作，就应该在创建它时明确要求这个依赖。Spring 容器会在构造对象前准备好并传入它。
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 flex flex-col gap-4">
-                    <article className="flex items-start gap-3.5 rounded-[14px] border border-[var(--line)] bg-[#fbfcf9] p-4">
-                      <span className="grid h-7 w-7 flex-none place-items-center rounded-full bg-forest font-mono text-[12px] font-bold text-lime">
-                        1
-                      </span>
-                      <div>
-                        <small className="text-[11px] font-semibold text-muted-light">
-                          为什么需要
-                        </small>
-                        <h3 className="mt-0.5 mb-1 text-[15px] font-bold text-ink">
-                          让「缺失依赖」在启动期提前暴露
-                        </h3>
-                        <p className="m-0 text-[13px] leading-[1.65] text-muted">
-                          字段注入可能让对象先创建成功，直到调用方法才抛出空指针。构造器注入会在应用启动时立即失败，问题更早、更清晰。
-                        </p>
-                      </div>
-                    </article>
-
-                    <article className="flex items-start gap-3.5 rounded-[14px] border border-[var(--line)] bg-[#fbfcf9] p-4">
-                      <span className="grid h-7 w-7 flex-none place-items-center rounded-full bg-forest font-mono text-[12px] font-bold text-lime">
-                        2
-                      </span>
-                      <div>
-                        <small className="text-[11px] font-semibold text-muted-light">
-                          怎么判断
-                        </small>
-                        <h3 className="mt-0.5 mb-1 text-[15px] font-bold text-ink">
-                          先问：它是必需品还是可选项？
-                        </h3>
-                        <p className="m-0 text-[13px] leading-[1.65] text-muted">
-                          必需依赖优先使用构造器注入（并搭配 final 字段）；可选依赖再考虑 Setter 注入。字段注入虽然短，但隐藏了真实依赖。
-                        </p>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#e6f4ea] px-2.5 py-1 text-[12px] font-semibold text-[#23633d]">
-                            <i className="h-1.5 w-1.5 rounded-full bg-emerald" /> 必需 → 构造器注入
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#fcf2df] px-2.5 py-1 text-[12px] font-semibold text-[#8f5b19]">
-                            <i className="h-1.5 w-1.5 rounded-full bg-amber" /> 可选 → Setter 注入
-                          </span>
-                        </div>
-                      </div>
-                    </article>
-
-                    <article className="flex items-start gap-3.5 rounded-[14px] border border-[var(--line)] bg-[#fbfcf9] p-4">
-                      <span className="grid h-7 w-7 flex-none place-items-center rounded-full bg-forest font-mono text-[12px] font-bold text-lime">
-                        3
-                      </span>
-                      <div>
-                        <small className="text-[11px] font-semibold text-muted-light">
-                          迁移到代码
-                        </small>
-                        <h3 className="mt-0.5 mb-1 text-[15px] font-bold text-ink">
-                          在 CoffeeMaker 中观察容器装配
-                        </h3>
-                        <p className="m-0 text-[13px] leading-[1.65] text-muted">
-                          把 CoffeeBean 写进 CoffeeMaker 的构造参数，观察 Spring 如何先准备 Bean 再调用构造器。
-                        </p>
-                        <button
-                          className="text-button mt-2.5"
-                          type="button"
-                          onClick={() => setTab("code")}
-                        >
-                          查看对应的 Java 代码 <Icon name="arrowRight" size={14} />
-                        </button>
-                      </div>
-                    </article>
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-2 rounded-[11px] bg-[#f4f6f1] px-3.5 py-2.5 text-[12px] text-muted">
-                    <Icon name="info" size={15} />
-                    <span>
-                      这不是唯一写法。BeanFactory、ApplicationContext 与循环依赖处理会在后续任务中展开。
-                    </span>
-                  </div>
-                </motion.div>
-              )}
-
-              {tab === "code" && (
-                <motion.div
-                  key="tab-code"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22, ease: EASE_EDITORIAL }}
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <span className="section-kicker">最小代码示范</span>
-                      <h2 className="mt-1 mb-1 text-[18px] font-bold text-ink">
-                        把依赖写进构造参数
-                      </h2>
-                      <p className="m-0 text-[13px] text-muted">
-                        下面是一个最小化的 Spring Boot 配置示例，注意 CoffeeMaker 的构造器签名。
-                      </p>
-                    </div>
-                    <motion.button
-                      whileTap={{ scale: 0.96 }}
-                      className="button secondary compact"
-                      type="button"
-                      onClick={copyCode}
-                    >
-                      <Icon name="copy" size={14} /> 复制代码
-                    </motion.button>
-                  </div>
-
-                  <div className="mt-4 overflow-hidden rounded-[15px] border border-[#24392b] bg-[#16241b] text-[#e8f0e9] shadow-md">
-                    <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.04] px-4 py-2.5 text-[12px]">
-                      <div className="flex items-center gap-1.5">
-                        <i className="h-2.5 w-2.5 rounded-full bg-white/20" />
-                        <i className="h-2.5 w-2.5 rounded-full bg-white/20" />
-                        <i className="h-2.5 w-2.5 rounded-full bg-white/20" />
-                        <strong className="ml-2 font-mono text-[12px] font-medium text-white/90">
-                          CoffeeConfig.java
-                        </strong>
-                      </div>
-                      <span className="font-mono text-[11px] text-white/50">
-                        Java 21 · Spring Boot 3
-                      </span>
-                    </div>
-                    <div className="overflow-x-auto p-4 font-mono text-[13px] leading-[1.75]">
-                      {CODE_SAMPLE.split("\n").map((line, index) => (
-                        <div className="flex gap-4" key={index}>
-                          <span className="w-5 flex-none text-right text-white/30 select-none">
-                            {index + 1}
-                          </span>
-                          <span className="whitespace-pre">{renderHighlightedLine(line)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="flex items-start gap-3 rounded-[12px] border border-[var(--line)] bg-[#fbfcf9] p-3.5">
-                      <span className="font-serif text-[20px] leading-none text-emerald">01</span>
-                      <div>
-                        <strong className="block text-[13px] font-semibold text-ink">
-                          Bean 声明
-                        </strong>
-                        <p className="mt-1 mb-0 text-[12px] leading-[1.55] text-muted">
-                          <code className="rounded bg-[#edf2ec] px-1 py-0.5 font-mono text-[11.5px] text-forest">
-                            @Bean
-                          </code>{" "}
-                          告诉 Spring：该方法返回的对象交由 IoC 容器统一托管。
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3 rounded-[12px] border border-[var(--line)] bg-[#fbfcf9] p-3.5">
-                      <span className="font-serif text-[20px] leading-none text-emerald">02</span>
-                      <div>
-                        <strong className="block text-[13px] font-semibold text-ink">
-                          构造器参数注入
-                        </strong>
-                        <p className="mt-1 mb-0 text-[12px] leading-[1.55] text-muted">
-                          Spring 检测到{" "}
-                          <code className="rounded bg-[#edf2ec] px-1 py-0.5 font-mono text-[11.5px] text-forest">
-                            CoffeeBean
-                          </code>{" "}
-                          参数后，会先准备该 Bean 实例，再注入构造器。
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <motion.button
-                    whileTap={{ scale: 0.97 }}
-                    className="button primary compact mt-5"
-                    type="button"
-                    onClick={() => setTab("check")}
-                  >
-                    我理解了，去做理解检查 <Icon name="arrowRight" size={14} />
-                  </motion.button>
-                </motion.div>
-              )}
-
-              {tab === "check" && (
-                <motion.div
-                  key="tab-check"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22, ease: EASE_EDITORIAL }}
-                >
-                  <span className="eyebrow">
-                    <span />
-                    理解检查 · 01
-                  </span>
-                  <h2 className="m-0 text-[19px] leading-[1.4] font-bold text-ink">
-                    如果 CoffeeMaker 的奶泡机依赖是可选的，哪种方式更合适？
-                  </h2>
-                  <p className="mt-1.5 mb-0 text-[13px] text-muted">
-                    先凭直觉判断，提交后系统会记录本次掌握证据并给出解析。
-                  </p>
-                  <div className="mt-4 flex flex-col gap-2.5">
-                    {["字段注入", "构造器注入", "Setter 注入"].map((option, index) => {
-                      const chosen = checked ? db.tutor.understandingAnswer : selected;
-                      const isSelected = chosen === index;
-                      const isCorrect = checked && index === 2;
-                      const isWrong = checked && chosen === index && index !== 2;
-                      return (
-                        <motion.button
-                          key={option}
-                          whileTap={!checked ? { scale: 0.99 } : undefined}
-                          className={`flex items-center gap-3.5 rounded-[13px] border px-4 py-3.5 text-left transition-all duration-150 ${
-                            isCorrect
-                              ? "border-[#8ecba1] bg-[#eef8f1]"
-                              : isWrong
-                                ? "border-[#ebada2] bg-[#fdf2f0]"
-                                : isSelected
-                                  ? "border-forest bg-[#f2f7f3]"
-                                  : "border-[var(--line)] bg-white hover:border-[var(--line-strong)] hover:bg-[#f9faf7]"
-                          }`}
-                          type="button"
-                          onClick={() => !checked && setSelected(index)}
-                          disabled={checked}
-                        >
-                          <span
-                            className={`grid h-7 w-7 flex-none place-items-center rounded-[8px] font-mono text-[12px] font-bold ${
-                              isCorrect
-                                ? "bg-emerald text-white"
-                                : isWrong
-                                  ? "bg-red text-white"
-                                  : isSelected
-                                    ? "bg-forest text-lime"
-                                    : "bg-[#f1f4ee] text-muted"
-                            }`}
-                          >
-                            {String.fromCharCode(65 + index)}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <strong className="block text-[14px] font-semibold text-ink">
-                              {option}
-                            </strong>
-                            <small className="text-[12px] text-muted">
-                              {index === 0
-                                ? "代码最短，但隐藏依赖"
-                                : index === 1
-                                  ? "强制在创建时提供必需依赖"
-                                  : "适合可选依赖，允许按需装配"}
-                            </small>
-                          </div>
-                        </motion.button>
-                      );
-                    })}
-                  </div>
-                  {checked ? (
-                    <>
-                      <motion.div
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className={`answer-feedback ${db.tutor.understandingCorrect ? "success" : "review"}`}
-                      >
-                        <Icon
-                          name={db.tutor.understandingCorrect ? "checkCircle" : "lightbulb"}
-                          size={18}
-                        />
-                        <div>
-                          <strong>
-                            {db.tutor.understandingCorrect
-                              ? "正确，你已经抓住「可选」这个关键判断点。"
-                              : "再想一步：可选依赖不该强制在构造时提供。"}
-                          </strong>
-                          <p>
-                            Setter 注入允许对象先完成创建，再按需设置可选依赖；若是必需依赖，构造器注入仍是首选。
-                          </p>
-                        </div>
-                      </motion.div>
-                      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--line)] bg-[#f8faf6] px-4 py-3 text-[12.5px] text-ink-soft">
-                        <span className="flex items-center gap-2 text-emerald">
-                          <Icon name="checkCircle" size={16} />
-                          本次理解检查已同步至学习证据库
-                        </span>
-                        <button
-                          type="button"
-                          className="button secondary compact"
-                          disabled={db.tutor.inReviewQueue}
-                          onClick={onQueueReview}
-                        >
-                          {db.tutor.inReviewQueue ? "已在复习队列" : "加入明日复习队列"}
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <motion.button
-                      whileTap={{ scale: 0.97 }}
-                      className="button primary compact mt-4"
-                      type="button"
-                      disabled={selected === null}
-                      onClick={() => selected !== null && onSubmitTutorCheck(selected)}
-                    >
-                      提交理解检查 <Icon name="arrowRight" size={14} />
-                    </motion.button>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
+          <div className="mt-5 flex items-center gap-2 text-[12px] text-muted-light">
+            <Icon name="info" size={14} />
+            <span>BeanFactory、ApplicationContext 与循环依赖将在下一节实战中展开。</span>
           </div>
         </section>
 
-        <aside className="flex flex-col gap-4">
-          <section className="card p-5">
-            <span className="section-kicker">本节目标</span>
-            <h3 className="mt-1 mb-3 text-[15.5px] font-bold text-ink">
-              这节结束后，你应该能…
-            </h3>
-            <ul className="m-0 flex list-none flex-col gap-2.5 p-0 text-[13px] text-ink-soft">
-              <li className="flex items-center gap-2">
-                <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-[#e6f4ea] text-emerald">
-                  <Icon name="check" size={12} />
+        {/* Right: Sticky Code Playground + Inline Understanding Check */}
+        <aside className="flex flex-col gap-6 lg:sticky lg:top-6">
+          <div className="overflow-hidden rounded-[16px] bg-[#16231b] text-[#e8f0e9] shadow-md">
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-[12px]">
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-medium text-white/90">CoffeeConfig.java</span>
+                <span className="rounded bg-white/10 px-1.5 py-px font-mono text-[10px] text-lime">
+                  步骤 {TUTOR_STEPS[activeStep]?.num} 联动
                 </span>
-                清晰区分 IoC 与 DI
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-[#e6f4ea] text-emerald">
-                  <Icon name="check" size={12} />
-                </span>
-                解释构造器注入的核心优势
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="grid h-5 w-5 flex-none place-items-center rounded-full bg-[#e6f4ea] text-emerald">
-                  <Icon name="check" size={12} />
-                </span>
-                准确判断必需 / 可选依赖
-              </li>
-            </ul>
-            <div className="mt-4 flex items-center gap-1.5 border-t border-[var(--line)] pt-3 text-[12px] font-medium text-muted">
-              <Icon name="clock" size={14} /> 建议用时 18 分钟
-            </div>
-          </section>
-
-          <section className="card p-5">
-            <div className="card-heading items-center">
-              <div>
-                <span className="section-kicker">知识来源</span>
-                <h3>本次引用</h3>
               </div>
-              <span className="text-muted-light">
-                <Icon name="bookOpen" size={17} />
-              </span>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-white/15 bg-white/5 px-2 py-1 text-[11px] text-white/80 hover:bg-white/15"
+                onClick={copyCode}
+              >
+                <Icon name="copy" size={12} /> 复制
+              </button>
             </div>
-            <div className="mt-3 flex flex-col gap-2">
-              {db.materials.slice(0, 2).map((mat) => (
-                <button
-                  key={mat.id}
-                  type="button"
-                  className="flex w-full items-center gap-2.5 rounded-[11px] border border-[var(--line)] bg-[#fbfcf9] p-2.5 text-left transition-colors duration-150 hover:border-[#c7ddc9] hover:bg-[#f3faf5]"
-                  onClick={() => onNavigate("library")}
-                >
-                  <span
-                    className={`rounded-[6px] px-2 py-1 font-mono text-[10px] font-bold ${
-                      mat.format === "PDF"
-                        ? "bg-[#fdeee9] text-[#b84c35]"
-                        : "bg-[#e7f1fa] text-[#2c5f8a]"
+            <div className="overflow-x-auto py-3 font-mono text-[12.5px] leading-[1.8]">
+              {CODE_SAMPLE.split("\n").map((line, index) => {
+                const isHighlighted = highlightedLines.includes(index);
+                return (
+                  <div
+                    className={`flex gap-4 px-4 transition-colors ${
+                      isHighlighted
+                        ? "border-l-2 border-l-lime bg-white/[0.08]"
+                        : "border-l-2 border-l-transparent opacity-70"
+                    }`}
+                    key={index}
+                  >
+                    <span className="w-4 flex-none text-right text-white/30 select-none">
+                      {index + 1}
+                    </span>
+                    <span className="whitespace-pre">{renderHighlightedLine(line)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Inline 1-Question Understanding Check */}
+          <div className="border-t border-[var(--line)] pt-5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11.5px] font-semibold text-emerald">随堂理解检查</span>
+              <span className="text-[11px] text-muted-light">1 题 · 记入掌握证据</span>
+            </div>
+            <p className="mt-2 mb-3 text-[14.5px] leading-[1.5] font-bold text-ink">
+              如果 CoffeeMaker 的奶泡机依赖是「可选」的，哪种方式更合适？
+            </p>
+            <div className="flex flex-col gap-2">
+              {["字段注入", "构造器注入", "Setter 注入"].map((option, index) => {
+                const chosen = checked ? db.tutor.understandingAnswer : selected;
+                const isSelected = chosen === index;
+                const isCorrect = checked && index === 2;
+                const isWrong = checked && chosen === index && index !== 2;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={checked}
+                    onClick={() => !checked && setSelected(index)}
+                    className={`flex items-center justify-between rounded-[10px] border px-3.5 py-2.5 text-left text-[13px] transition-colors ${
+                      isCorrect
+                        ? "border-[var(--line-tint)] bg-surface-tint font-semibold text-emerald"
+                        : isWrong
+                          ? "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
+                          : isSelected
+                            ? "border-forest bg-forest text-white"
+                            : "border-line bg-paper text-ink-soft hover:border-line-strong"
                     }`}
                   >
-                    {mat.format}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <strong className="block truncate text-[12.5px] font-semibold text-ink">
-                      {mat.name}
-                    </strong>
-                    <small className="block truncate text-[11px] text-muted">
-                      {mat.concepts.slice(0, 2).join(" · ")} · {mat.quotePage}
+                    <span>
+                      <strong className="mr-2 font-mono text-[11px] opacity-70">
+                        {String.fromCharCode(65 + index)}
+                      </strong>
+                      {option}
+                    </span>
+                    <small className={`text-[11px] ${isSelected && !checked ? "text-white/75" : "text-muted-light"}`}>
+                      {index === 0 ? "隐藏依赖" : index === 1 ? "必需依赖" : "按需装配"}
                     </small>
-                  </span>
-                  <span className="text-muted-light">
-                    <Icon name="chevronRight" size={14} />
-                  </span>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
-          </section>
 
-          <section className="rounded-[var(--radius-lg)] bg-[linear-gradient(140deg,#183022,#234330)] p-5 text-[#f4f8f0] shadow-forest">
-            <span className="text-[11px] font-semibold text-lime">接下来</span>
-            <h3 className="mt-1 mb-1.5 text-[16px] leading-[1.35] font-bold">
-              用 3 道自适应题验证是否真正掌握
-            </h3>
-            <p className="m-0 text-[12.5px] leading-[1.6] text-[rgba(240,247,237,0.74)]">
-              AI 会依据你的答题结果与用时，自动调整明天的迁移练习。
-            </p>
-            <button
-              type="button"
-              className="button lime compact full mt-4"
-              onClick={() => onNavigate("assessment")}
-            >
-              进入模拟测评 <Icon name="arrowRight" size={14} />
-            </button>
-          </section>
+            {checked ? (
+              <div className="mt-3">
+                <div
+                  className={`answer-feedback ${db.tutor.understandingCorrect ? "success" : "review"}`}
+                >
+                  <Icon
+                    name={db.tutor.understandingCorrect ? "checkCircle" : "lightbulb"}
+                    size={17}
+                  />
+                  <div>
+                    <strong>
+                      {db.tutor.understandingCorrect
+                        ? "正确！你已抓住「可选」这个判断点。"
+                        : "可选依赖不该强制在构造时提供，应选 Setter 注入。"}
+                    </strong>
+                    <p>Setter 注入允许对象先完成创建，再按需设置可选依赖。</p>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={db.tutor.inReviewQueue}
+                    onClick={onQueueReview}
+                  >
+                    {db.tutor.inReviewQueue ? "✓ 已加入明日复习队列" : "+ 加入明日复习队列"}
+                  </button>
+                  <button
+                    type="button"
+                    className="button primary compact"
+                    onClick={() => onNavigate("assessment")}
+                  >
+                    进入 3 题测评 <Icon name="arrowRight" size={14} />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="button primary compact mt-3"
+                disabled={selected === null}
+                onClick={() => selected !== null && onSubmitTutorCheck(selected)}
+              >
+                提交检查
+              </button>
+            )}
+          </div>
         </aside>
       </motion.div>
     </motion.div>
@@ -900,23 +646,37 @@ export function LibraryView({
   db,
   initialSelectedId,
   notify,
+  onAskAgent,
   onUploadMaterials,
   onDeleteMaterial,
 }: {
   db: WorkspaceDatabase;
   initialSelectedId?: string;
   notify: (message: string) => void;
+  onAskAgent: (prompt: string) => void;
   onUploadMaterials: (files: FileList | File[]) => Promise<void>;
   onDeleteMaterial: (id: string) => Promise<void>;
 }) {
   const storeSelectedId = useUIStore((s) => s.selectedMaterialId);
   const setSelectedId = useUIStore((s) => s.setSelectedMaterialId);
   const selectedId = storeSelectedId || initialSelectedId || db.materials[0]?.id || "";
+  const [query, setQuery] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const selectedDocument = db.materials.find((m) => m.id === selectedId) ?? db.materials[0];
+  const filteredMaterials = db.materials.filter(
+    (m) =>
+      !query.trim() ||
+      m.name.toLowerCase().includes(query.toLowerCase()) ||
+      m.concepts.some((c) => c.toLowerCase().includes(query.toLowerCase())),
+  );
+
+  const selectedDocument =
+    filteredMaterials.find((m) => m.id === selectedId) ??
+    db.materials.find((m) => m.id === selectedId) ??
+    filteredMaterials[0] ??
+    db.materials[0];
 
   const handleFiles = async (files: FileList | File[]) => {
     if (!files.length || uploading) return;
@@ -938,8 +698,6 @@ export function LibraryView({
     void handleFiles(event.dataTransfer.files);
   };
 
-  const totalConcepts = db.materials.reduce((sum, m) => sum + m.concepts.length, 0);
-
   return (
     <motion.div
       className="page-content"
@@ -947,28 +705,6 @@ export function LibraryView({
       initial="hidden"
       animate="show"
     >
-      <PageHeader
-        eyebrow={`知识来源 · ${db.materials.length} 份已索引`}
-        title="把资料变成可学习、可引用的知识"
-        description="上传课程讲义或技术文档后，系统会自动解析知识点、建立原文页码定位，并注入 AI 答疑上下文。"
-        actions={
-          <>
-            <span className="status-chip complete">
-              <i className="h-[6px] w-[6px] rounded-full bg-emerald" /> 解析服务在线
-            </span>
-            <motion.button
-              whileTap={{ scale: 0.97 }}
-              className="button primary compact"
-              type="button"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Icon name="upload" size={14} /> {uploading ? "解析中…" : "上传资料"}
-            </motion.button>
-          </>
-        }
-      />
-
       <input
         ref={fileInputRef}
         className="visually-hidden"
@@ -978,240 +714,206 @@ export function LibraryView({
         onChange={handleFileChange}
       />
 
+      {/* Master-Detail Reader Shell — Zero Card Grid */}
       <motion.div
-        className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.85fr)]"
+        className="grid min-h-[calc(100dvh-140px)] grid-cols-1 overflow-hidden rounded-[18px] border border-line bg-paper lg:grid-cols-[310px_minmax(0,1fr)]"
         variants={staggerItem}
       >
-        <section className="flex flex-col gap-4">
-          <div
-            className={`flex flex-col items-center justify-center rounded-[var(--radius-lg)] border-2 border-dashed p-6 text-center transition-colors duration-150 ${
-              dragActive
-                ? "border-emerald bg-[#edf7f0]"
-                : "border-[#d4ddd4] bg-[#fbfcf9] hover:border-[#b7cbbd]"
-            }`}
-            onDragEnter={(event) => {
-              event.preventDefault();
-              setDragActive(true);
-            }}
-            onDragOver={(event) => event.preventDefault()}
-            onDragLeave={(event) => {
-              event.preventDefault();
-              setDragActive(false);
-            }}
-            onDrop={handleDrop}
-          >
-            <div className="grid h-12 w-12 place-items-center rounded-[14px] bg-[#e6f3ea] text-emerald">
-              <Icon name="upload" size={22} />
+        {/* Left Column: Search + Upload Drop Strip + Document List */}
+        <aside
+          className={`flex flex-col border-b border-line bg-sidebar lg:border-r lg:border-b-0 ${
+            dragActive ? "bg-surface-tint" : ""
+          }`}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            setDragActive(true);
+          }}
+          onDragOver={(e) => e.preventDefault()}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            setDragActive(false);
+          }}
+          onDrop={handleDrop}
+        >
+          <div className="border-b border-[var(--line)] p-4">
+            <div className="flex items-center justify-between">
+              <h1 className="m-0 text-[16px] font-bold text-ink">
+                资料库{" "}
+                <span className="font-mono text-[12px] font-normal text-muted-light">
+                  {db.materials.length}
+                </span>
+              </h1>
+              <button
+                type="button"
+                className="button primary compact"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Icon name="upload" size={13} /> {uploading ? "解析中…" : "上传"}
+              </button>
             </div>
-            <h3 className="mt-3 mb-1 text-[15.5px] font-bold text-ink">
-              拖入资料，自动解析知识点
-            </h3>
-            <p className="m-0 text-[12.5px] text-muted">
-              支持 PDF、DOCX、Markdown，单文件上限 50 MB，实时建立引用索引
-            </p>
-            <button
-              className="button secondary compact mt-3.5"
-              type="button"
-              disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              选择本地文件
-            </button>
-            <div className="mt-3.5 flex items-center gap-1.5 text-[11.5px] text-muted-light">
-              <Icon name="lock" size={13} /> 资料仅用于你的个人学习服务，不进入公共训练集
-            </div>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="筛选文件名或知识点…"
+              aria-label="筛选资料库"
+              className="field-input mt-3 !min-h-[34px] !py-1.5 text-[12.5px]"
+            />
           </div>
 
-          <section className="card p-5">
-            <div className="card-heading items-center">
-              <div>
-                <span className="section-kicker">已入库资料</span>
-                <h3>我的资料库</h3>
-              </div>
-              <span className="duration-badge">{db.materials.length} 份资料</span>
-            </div>
-
-            <div className="mt-3.5 flex flex-col gap-1.5">
-              <AnimatePresence initial={false}>
-                {db.materials.map((doc) => {
-                  const isSelected = selectedDocument?.id === doc.id;
-                  return (
-                    <motion.div
-                      key={doc.id}
-                      layout
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className={`flex cursor-pointer items-center gap-3 rounded-[12px] border px-3.5 py-3 transition-colors duration-150 ${
-                        isSelected
-                          ? "border-[#bfe0c9] bg-[#f2faf4]"
-                          : "border-transparent bg-transparent hover:bg-[#f7f9f5]"
+          <div className="flex-1 divide-y divide-line overflow-y-auto">
+            {filteredMaterials.map((doc) => {
+              const isSelected = selectedDocument?.id === doc.id;
+              return (
+                <div
+                  key={doc.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedId(doc.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedId(doc.id);
+                    }
+                  }}
+                  className={`group flex cursor-pointer items-start gap-2.5 px-4 py-3.5 transition-colors ${
+                    isSelected ? "bg-paper" : "hover:bg-surface-hover"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] font-bold ${
+                      doc.format === "PDF"
+                        ? "bg-[var(--orange-bg)] text-orange"
+                        : "bg-mint text-emerald"
+                    }`}
+                  >
+                    {doc.format}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <strong
+                      className={`block truncate text-[13px] ${
+                        isSelected ? "font-bold text-ink" : "font-medium text-ink-soft"
                       }`}
-                      onClick={() => setSelectedId(doc.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") setSelectedId(doc.id);
+                    >
+                      {doc.name}
+                    </strong>
+                    <small className="mt-0.5 block text-[11px] text-muted-light">
+                      {doc.pages} · 覆盖 {doc.coverage}% · {doc.concepts.length} 考点
+                    </small>
+                  </div>
+                  {db.materials.length > 1 && (
+                    <button
+                      type="button"
+                      className="delete-task-btn opacity-0 group-hover:opacity-100"
+                      aria-label={`删除 ${doc.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onDeleteMaterial(doc.id);
                       }}
                     >
-                      <span
-                        className={`rounded-[7px] px-2 py-1 font-mono text-[10.5px] font-bold ${
-                          doc.format === "PDF"
-                            ? "bg-[#fdeee9] text-[#b84c35]"
-                            : doc.format === "MD"
-                              ? "bg-[#eeecf9] text-[#5c4b8f]"
-                              : "bg-[#e7f1fa] text-[#2c5f8a]"
-                        }`}
-                      >
-                        {doc.format}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13.5px] font-semibold text-ink">
-                          {doc.name}
-                        </strong>
-                        <small className="text-[11.5px] text-muted">
-                          {doc.size} · {doc.pages} · {doc.uploadedAt}
-                        </small>
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f5ec] px-2.5 py-0.5 text-[11px] font-semibold text-emerald">
-                        <Icon name="check" size={12} /> 已解析
-                      </span>
-                      {db.materials.length > 1 && (
-                        <button
-                          type="button"
-                          className="delete-task-btn"
-                          aria-label={`删除 ${doc.name}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void onDeleteMaterial(doc.id);
-                          }}
-                        >
-                          <Icon name="trash" size={14} />
-                        </button>
-                      )}
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
-            </div>
-          </section>
-        </section>
+                      <Icon name="trash" size={13} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
-        <aside className="flex flex-col gap-4">
-          {selectedDocument && (
+          <div className="border-t border-[var(--line)] px-4 py-2.5 text-[11px] text-muted-light">
+            支持拖入 PDF / DOCX / MD · 仅限个人学习引用
+          </div>
+        </aside>
+
+        {/* Right Column: Full-Height Document Reader Canvas */}
+        <main className="flex flex-col p-7">
+          {selectedDocument ? (
             <>
-              <section className="card border-[#d4e5d9] bg-[linear-gradient(155deg,#f4fbf6,#edf6f0)] p-5">
-                <div className="flex items-center gap-2.5">
-                  <span className="ai-badge">
-                    <Icon name="sparkles" size={15} />
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--line)] pb-5">
+                <div>
+                  <span className="section-kicker">
+                    {selectedDocument.format} · {selectedDocument.size} · {selectedDocument.pages}
                   </span>
-                  <div>
-                    <small className="block text-[11px] font-semibold text-muted">AI 知识提取</small>
-                    <h3 className="m-0 text-[15.5px] font-bold text-ink">
-                      已建立 {selectedDocument.concepts.length} 个关联知识点
-                    </h3>
-                  </div>
+                  <h2 className="mt-1 mb-0 text-[22px] font-bold tracking-[-0.02em] text-ink">
+                    {selectedDocument.name}
+                  </h2>
                 </div>
-                <div className="mt-3 rounded-[10px] border border-[#d6e4d9] bg-white/80 px-3 py-2 text-[12.5px] font-semibold text-ink">
-                  {selectedDocument.name}
-                </div>
-                <div className="mt-3.5 flex items-center justify-between text-[12px]">
-                  <span className="text-muted">大纲覆盖率</span>
-                  <strong className="font-mono font-bold text-forest">
+                <div className="text-right">
+                  <span className="block text-[11px] text-muted-light">大纲覆盖率</span>
+                  <strong className="font-serif text-[26px] leading-none font-normal text-emerald">
                     {selectedDocument.coverage}%
                   </strong>
                 </div>
-                <div className="mt-1.5 h-[6px] overflow-hidden rounded-full bg-[#dce7df]">
-                  <motion.i
-                    key={selectedDocument.id}
-                    className="block h-full rounded-[inherit] bg-emerald"
-                    initial={{ width: 0 }}
-                    animate={{ width: `${selectedDocument.coverage}%` }}
-                    transition={{ duration: 0.65, ease: EASE_EDITORIAL }}
-                  />
+              </div>
+
+              {/* Clickable Concept Pills → Direct AI Q&A */}
+              <div className="mt-6">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-semibold text-ink">
+                    AI 提取的关联考点（点击直接提问）
+                  </span>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() =>
+                      onAskAgent(`基于《${selectedDocument.name}》帮我出 2 道核心检验题`)
+                    }
+                  >
+                    基于此资料出题 <Icon name="arrowUpRight" size={13} />
+                  </button>
                 </div>
-                <div className="mt-3.5 flex flex-wrap gap-1.5">
-                  {selectedDocument.concepts.map((concept, index) => (
-                    <span
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {selectedDocument.concepts.map((concept) => (
+                    <button
                       key={concept}
-                      className="inline-flex items-center gap-1.5 rounded-[7px] border border-[#d6e4d9] bg-white px-2.5 py-1 text-[11.5px] font-medium text-ink-soft"
+                      type="button"
+                      onClick={() =>
+                        onAskAgent(`结合《${selectedDocument.name}》帮我精讲「${concept}」`)
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line-tint)] bg-surface-tint px-3 py-1 text-[12.5px] font-medium text-forest transition-colors hover:border-emerald hover:bg-[#e7f4ec]"
                     >
-                      <i
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          index === 1 ? "bg-amber" : "bg-emerald"
-                        }`}
-                      />
-                      {concept}
-                    </span>
+                      <Icon name="sparkles" size={12} /> {concept}
+                    </button>
                   ))}
                 </div>
-                <div className="mt-3.5 flex items-start gap-2 rounded-[11px] border border-[#d6e4d9] bg-white/75 p-3 text-[12px] leading-[1.55] text-ink-soft">
-                  <span className="mt-0.5 text-emerald">
-                    <Icon name="lightbulb" size={14} />
-                  </span>
-                  <p className="m-0">
-                    <strong className="text-ink">已映射到当前学习计划</strong>
-                    <br />「{selectedDocument.concepts[0]}」已关联至今日与本周核心任务。
-                  </p>
-                </div>
-              </section>
+              </div>
 
-              <section className="card p-5">
-                <div className="card-heading items-center">
-                  <div>
-                    <span className="section-kicker">原文引用</span>
-                    <h3>可追溯原文片段</h3>
-                  </div>
-                  <span className="duration-badge font-mono">{selectedDocument.quotePage}</span>
+              {/* Magazine-Style Verifiable Excerpt */}
+              <div className="mt-8 flex-1">
+                <div className="flex items-center justify-between text-[12px] text-muted">
+                  <span className="font-semibold text-ink">原文核心摘录</span>
+                  <span className="font-mono">{selectedDocument.quotePage}</span>
                 </div>
-                <blockquote className="my-3.5 rounded-[12px] border-l-[3px] border-emerald bg-[#f7faf7] px-3.5 py-3 text-[13px] leading-[1.65] text-ink-soft">
+                <blockquote className="mt-3 mb-0 border-l-2 border-emerald py-1 pl-5 font-serif text-[19px] leading-[1.7] text-ink">
                   “{selectedDocument.quote}”
                 </blockquote>
-                <div className="flex items-center gap-1.5 text-[12px] text-muted">
-                  <Icon name="file" size={14} />
-                  <span className="truncate">{selectedDocument.name}</span>
+                <div className="mt-4 flex items-center gap-4">
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(
+                          `${selectedDocument.name} (${selectedDocument.quotePage}): "${selectedDocument.quote}"`,
+                        );
+                        notify("已复制原文引用出处");
+                      } catch {
+                        notify("已复制引用出处");
+                      }
+                    }}
+                  >
+                    <Icon name="copy" size={13} /> 复制引用出处
+                  </button>
+                  <span className="text-[12px] text-muted-light">
+                    · 已自动映射至今日「{selectedDocument.concepts[0]}」任务
+                  </span>
                 </div>
-                <button
-                  className="text-button mt-3"
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(
-                        `${selectedDocument.name} (${selectedDocument.quotePage}): "${selectedDocument.quote}"`,
-                      );
-                      notify("已复制原文引用出处");
-                    } catch {
-                      notify("已复制引用出处");
-                    }
-                  }}
-                >
-                  复制引用出处 <Icon name="copy" size={13} />
-                </button>
-              </section>
-            </>
-          )}
-
-          <section className="card flex items-center justify-between gap-4 p-4">
-            <div className="flex items-center gap-3">
-              <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-[#e6f3ea] text-emerald">
-                <Icon name="layers" size={18} />
-              </span>
-              <div>
-                <strong className="block font-serif text-[20px] leading-none font-normal text-ink">
-                  {db.materials.length} 份
-                </strong>
-                <span className="text-[11.5px] text-muted">资料已入库</span>
               </div>
-            </div>
-            <div className="h-8 w-px bg-[var(--line)]" />
-            <div className="pr-2 text-right">
-              <strong className="block font-serif text-[20px] leading-none font-normal text-ink">
-                {totalConcepts}
-              </strong>
-              <span className="text-[11.5px] text-muted">个知识点索引</span>
-            </div>
-          </section>
-        </aside>
+            </>
+          ) : (
+            <div className="m-auto text-center text-muted">请选择一份资料查看详情</div>
+          )}
+        </main>
       </motion.div>
     </motion.div>
   );
@@ -1290,342 +992,226 @@ export function AssessmentView({
     setTimeLeft(8 * 60 + 30);
   };
 
+  const progressPct = completed
+    ? 100
+    : Math.round(((questionIndex + (submitted ? 1 : 0)) / Math.max(1, questions.length)) * 100);
+
   return (
     <motion.div
-      className="page-content"
+      className="mx-auto w-full max-w-[720px] px-7 pt-8 pb-16"
       variants={staggerContainer}
       initial="hidden"
       animate="show"
     >
-      <PageHeader
-        eyebrow="Spring Boot · 自适应测评"
-        title="做题不是目的，看清掌握程度才是"
-        description="3 道自适应题，覆盖概念判断、场景选择与代码阅读；交卷后实时更新掌握度与学习计划。"
-        actions={
-          <span className="status-chip font-mono text-forest">
+      {/* Focused Distraction-Free Exam Header */}
+      <div className="flex items-center justify-between text-[12.5px] text-muted">
+        <div className="flex items-center gap-2.5">
+          <span className="font-mono font-semibold text-forest">
+            {completed
+              ? "测评已完成"
+              : `第 ${questionIndex + 1} / ${questions.length} 题`}
+          </span>
+          <span>·</span>
+          <span>依赖注入自适应测评</span>
+        </div>
+        <div className="flex items-center gap-4">
+          {!completed && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() =>
+                onAskAgent(
+                  `我在做这道题有点卡住：${question.prompt}，请只给我思路提示，不要直接给答案`,
+                )
+              }
+            >
+              <Icon name="lightbulb" size={14} /> 要一个不剧透的提示
+            </button>
+          )}
+          <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-semibold text-ink tabular-nums">
             <Icon name="timer" size={14} /> {formatTime(timeLeft)}
           </span>
-        }
-      />
+        </div>
+      </div>
 
-      <motion.div
-        className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(260px,0.75fr)]"
-        variants={staggerItem}
-      >
-        <section className="card p-6">
-          <div className="flex items-center justify-between gap-4 border-b border-[var(--line)] pb-4">
-            <div>
-              <span className="section-kicker">自适应检查 · 01</span>
-              <h3 className="mt-0.5 mb-0 text-[16px] font-bold text-ink">依赖注入掌握检查</h3>
+      {/* Ultra-slim Progress Bar */}
+      <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-surface-hover">
+        <motion.div
+          className="h-full bg-emerald"
+          initial={{ width: 0 }}
+          animate={{ width: `${progressPct}%` }}
+          transition={{ duration: 0.35, ease: EASE_EDITORIAL }}
+        />
+      </div>
+
+      <AnimatePresence mode="wait">
+        {!completed ? (
+          <motion.section
+            key={question.id}
+            className="mt-10"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.24, ease: EASE_EDITORIAL }}
+          >
+            <div className="flex items-center gap-2 text-[12px]">
+              <span className="rounded bg-mint px-2 py-0.5 font-semibold text-emerald">
+                {question.type}
+              </span>
+              <span className="rounded bg-[var(--amber-bg)] px-2 py-0.5 font-semibold text-amber">
+                {question.difficulty}
+              </span>
             </div>
-            <div className="flex items-center gap-1.5" aria-label="测评进度">
-              {questions.map((item, index) => {
-                const isDone = index < questionIndex || completed;
-                const isActive = index === questionIndex && !completed;
+
+            <h1 className="mt-4 mb-7 text-[clamp(21px,2.4vw,26px)] leading-[1.45] font-bold tracking-[-0.02em] text-ink">
+              {question.prompt}
+            </h1>
+
+            <div className="flex flex-col gap-3">
+              {question.options.map((option, index) => {
+                const isSelected = selected === index;
+                const isCorrect = submitted && index === question.correct;
+                const isWrong = submitted && selected === index && index !== question.correct;
                 return (
-                  <span
-                    key={item.id}
-                    className={`grid h-7 w-7 place-items-center rounded-full font-mono text-[11.5px] font-bold transition-colors ${
-                      isDone
-                        ? "bg-emerald text-white"
-                        : isActive
-                          ? "bg-forest text-lime"
-                          : "bg-[#eff2ec] text-muted-light"
+                  <motion.button
+                    key={option}
+                    type="button"
+                    whileTap={!submitted ? { scale: 0.99 } : undefined}
+                    onClick={() => !submitted && setSelected(index)}
+                    disabled={submitted}
+                    className={`flex items-center gap-3.5 rounded-[14px] border px-4 py-4 text-left text-[14.5px] transition-all ${
+                      isCorrect
+                        ? "border-[var(--line-tint)] bg-surface-tint text-emerald"
+                        : isWrong
+                          ? "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
+                          : isSelected
+                            ? "border-forest bg-forest text-white shadow-sm"
+                            : "border-line bg-paper text-ink hover:border-line-strong"
                     }`}
                   >
-                    {isDone ? <Icon name="check" size={12} /> : index + 1}
-                  </span>
+                    <span
+                      className={`grid h-7 w-7 flex-none place-items-center rounded-[8px] font-mono text-[12px] font-bold ${
+                        isCorrect
+                          ? "bg-emerald text-white"
+                          : isWrong
+                            ? "bg-red text-white"
+                            : isSelected
+                              ? "bg-lime text-forest"
+                              : "bg-surface-hover text-muted"
+                      }`}
+                    >
+                      {String.fromCharCode(65 + index)}
+                    </span>
+                    <span className="flex-1 font-medium">{option}</span>
+                    {isCorrect && <Icon name="checkCircle" size={18} />}
+                    {isWrong && <Icon name="x" size={18} />}
+                  </motion.button>
                 );
               })}
             </div>
-          </div>
 
-          <AnimatePresence mode="wait">
-            {!completed ? (
+            {submitted && (
               <motion.div
-                key={question.id}
-                className="pt-5"
-                initial={{ opacity: 0, x: 12 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -12 }}
-                transition={{ duration: 0.24, ease: EASE_EDITORIAL }}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={`answer-feedback mt-5 ${selected === question.correct ? "success" : "review"}`}
               >
-                <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                  <span className="rounded-[6px] bg-[#e9f4ec] px-2 py-0.5 text-[11px] font-semibold text-emerald">
-                    {question.type}
-                  </span>
-                  <span className="rounded-[6px] bg-[#fcf0e1] px-2 py-0.5 text-[11px] font-semibold text-[#9a5b1f]">
-                    {question.difficulty}
-                  </span>
-                  <span>预计 2 分钟</span>
-                </div>
-
-                <div className="mt-3.5 flex items-start gap-3">
-                  <span className="font-serif text-[26px] leading-none text-emerald">
-                    {String(questionIndex + 1).padStart(2, "0")}
-                  </span>
-                  <h2 className="m-0 text-[18px] leading-[1.45] font-bold text-ink">
-                    {question.prompt}
-                  </h2>
-                </div>
-
-                <div className="mt-5 flex flex-col gap-2.5">
-                  {question.options.map((option, index) => {
-                    const isSelected = selected === index;
-                    const isCorrect = submitted && index === question.correct;
-                    const isWrong = submitted && selected === index && index !== question.correct;
-                    return (
-                      <motion.button
-                        key={option}
-                        type="button"
-                        whileHover={!submitted ? { x: 2 } : undefined}
-                        whileTap={!submitted ? { scale: 0.99 } : undefined}
-                        className={`flex items-center gap-3 rounded-[13px] border px-4 py-3.5 text-left text-[13.5px] transition-all duration-150 ${
-                          isCorrect
-                            ? "border-[#8ecba1] bg-[#eef8f1] text-[#1f5c37]"
-                            : isWrong
-                              ? "border-[#ebada2] bg-[#fdf2f0] text-[#a33d2e]"
-                              : isSelected
-                                ? "border-forest bg-[#f2f7f3] text-forest"
-                                : "border-[var(--line)] bg-white text-ink-soft hover:border-[var(--line-strong)] hover:bg-[#f9faf7]"
-                        }`}
-                        onClick={() => !submitted && setSelected(index)}
-                        disabled={submitted}
-                      >
-                        <span
-                          className={`grid h-7 w-7 flex-none place-items-center rounded-[8px] font-mono text-[12px] font-bold ${
-                            isCorrect
-                              ? "bg-emerald text-white"
-                              : isWrong
-                                ? "bg-red text-white"
-                                : isSelected
-                                  ? "bg-forest text-lime"
-                                  : "bg-[#f1f4ee] text-muted"
-                          }`}
-                        >
-                          {String.fromCharCode(65 + index)}
-                        </span>
-                        <strong className="flex-1 font-medium">{option}</strong>
-                        {isCorrect && <Icon name="checkCircle" size={18} />}
-                        {isWrong && <Icon name="x" size={18} />}
-                      </motion.button>
-                    );
-                  })}
-                </div>
-
-                {submitted && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className={`answer-feedback ${selected === question.correct ? "success" : "review"}`}
-                  >
-                    <Icon
-                      name={selected === question.correct ? "checkCircle" : "lightbulb"}
-                      size={18}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <strong>
-                        {selected === question.correct ? "回答正确" : "这题需要再看一步"}
-                      </strong>
-                      <p>{question.explanation}</p>
-                    </div>
-                    <span className="flex-none rounded-[6px] bg-white/80 px-2 py-0.5 text-[11px] font-semibold">
-                      已记入证据
-                    </span>
-                  </motion.div>
-                )}
-
-                <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-4">
-                  <span className="flex items-center gap-1.5 text-[12px] text-muted-light">
-                    <Icon name="check" size={13} /> 作答状态实时记录
-                  </span>
-                  {submitted ? (
-                    <motion.button
-                      whileTap={{ scale: 0.97 }}
-                      className="button primary compact"
-                      type="button"
-                      onClick={() => void nextQuestion()}
-                    >
-                      {questionIndex === questions.length - 1 ? "提交并查看结果" : "下一题"}{" "}
-                      <Icon name="arrowRight" size={14} />
-                    </motion.button>
-                  ) : (
-                    <motion.button
-                      whileTap={{ scale: 0.97 }}
-                      className="button primary compact"
-                      type="button"
-                      onClick={submitAnswer}
-                      disabled={selected === null}
-                    >
-                      提交答案 <Icon name="arrowRight" size={14} />
-                    </motion.button>
-                  )}
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="result"
-                className="flex flex-col items-center py-6 text-center"
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={SPRING_SNAPPY}
-              >
-                <motion.span
-                  className="grid h-16 w-16 place-items-center rounded-[20px] bg-[#e6f4ea] text-emerald"
-                  initial={{ scale: 0.5, rotate: -14 }}
-                  animate={{ scale: 1, rotate: 0 }}
-                  transition={SPRING_SNAPPY}
-                >
-                  <Icon name="trophy" size={30} />
-                </motion.span>
-                <span className="section-kicker mt-4">测评完成</span>
-                <h2 className="mt-1 mb-1.5 text-[22px] font-bold text-ink">
-                  这次测评，比上一次更稳了。
-                </h2>
-                <p className="m-0 max-w-[420px] text-[13px] text-muted">
-                  你答对了 {score} / {questions.length} 题。掌握度、证据链与明日计划建议已同步刷新。
-                </p>
-                <div className="mt-5 grid w-full max-w-[420px] grid-cols-3 gap-2.5">
-                  <div className="rounded-[12px] border border-[var(--line)] bg-[#fbfcf9] p-3">
-                    <span className="block text-[11px] text-muted">正确率</span>
-                    <strong className="font-serif text-[24px] font-normal text-ink">
-                      {Math.round((score / questions.length) * 100)}%
-                    </strong>
-                  </div>
-                  <div className="rounded-[12px] border border-[var(--line)] bg-[#fbfcf9] p-3">
-                    <span className="block text-[11px] text-muted">用时</span>
-                    <strong className="font-serif text-[24px] font-normal text-ink">
-                      {formatTime(8 * 60 + 30 - timeLeft)}
-                    </strong>
-                  </div>
-                  <div className="rounded-[12px] border border-[#cde4d4] bg-[#eef8f1] p-3">
-                    <span className="block text-[11px] text-emerald">掌握度</span>
-                    <strong className="font-serif text-[24px] font-normal text-emerald">
-                      +{masteryDelta}
-                    </strong>
-                  </div>
-                </div>
-                <div className="mt-4 flex w-full max-w-[420px] items-start gap-2.5 rounded-[12px] border border-[#d6e4d9] bg-[#f4faf6] p-3.5 text-left">
-                  <span className="ai-badge">
-                    <Icon name="sparkles" size={14} />
-                  </span>
-                  <div>
-                    <strong className="block text-[13px] font-semibold text-ink">
-                      学习计划建议已自动更新
-                    </strong>
-                    <p className="mt-0.5 mb-0 text-[12px] text-muted">
-                      可前往「学习计划」查看最新的差异对比，并决定是否应用或撤回。
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                  <motion.button
-                    whileTap={{ scale: 0.97 }}
-                    className="button primary compact"
-                    type="button"
-                    onClick={() => onNavigate("report")}
-                  >
-                    查看学习报告 <Icon name="arrowRight" size={14} />
-                  </motion.button>
-                  <button className="button secondary compact" type="button" onClick={restart}>
-                    <Icon name="refresh" size={14} /> 再练一次
-                  </button>
+                <Icon
+                  name={selected === question.correct ? "checkCircle" : "lightbulb"}
+                  size={18}
+                />
+                <div className="min-w-0 flex-1">
+                  <strong>
+                    {selected === question.correct ? "回答正确" : "这题需要再看一步"}
+                  </strong>
+                  <p>{question.explanation}</p>
                 </div>
               </motion.div>
             )}
-          </AnimatePresence>
-        </section>
 
-        <aside className="flex flex-col gap-4">
-          <section className="card p-5">
-            <span className="section-kicker">测评概览</span>
-            <h3 className="mt-1 mb-3 text-[15.5px] font-bold text-ink">本次测评信息</h3>
-            <div className="flex flex-col gap-2 text-[13px]">
-              <div className="flex items-center justify-between border-b border-[#f0f2ec] pb-2">
-                <span className="text-muted">题目数量</span>
-                <strong className="font-semibold text-ink">{questions.length} 题</strong>
+            <div className="mt-8 flex items-center justify-between border-t border-[var(--line)] pt-5">
+              <span className="text-[12px] text-muted-light">
+                作答记录将自动更新诊断与明日计划
+              </span>
+              {submitted ? (
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  className="button primary"
+                  type="button"
+                  onClick={() => void nextQuestion()}
+                >
+                  {questionIndex === questions.length - 1 ? "完成并查看成绩" : "下一题"}{" "}
+                  <Icon name="arrowRight" size={15} />
+                </motion.button>
+              ) : (
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  className="button primary"
+                  type="button"
+                  onClick={submitAnswer}
+                  disabled={selected === null}
+                >
+                  确认答案 <Icon name="arrowRight" size={15} />
+                </motion.button>
+              )}
+            </div>
+          </motion.section>
+        ) : (
+          <motion.section
+            key="result"
+            className="mt-12 text-center"
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={SPRING_SNAPPY}
+          >
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-mint text-emerald">
+              <Icon name="trophy" size={26} />
+            </span>
+            <h1 className="mt-4 mb-2 text-[26px] font-bold text-ink">
+              这次测评，比上一次更稳了。
+            </h1>
+            <p className="m-0 text-[13.5px] text-muted">
+              答对 {score} / {questions.length} 题，掌握度与计划建议已实时更新。
+            </p>
+
+            <div className="mx-auto mt-8 flex max-w-[440px] items-center justify-around border-y border-[var(--line)] py-5">
+              <div>
+                <span className="block text-[11px] text-muted-light">正确率</span>
+                <strong className="font-serif text-[32px] font-normal text-ink">
+                  {Math.round((score / questions.length) * 100)}%
+                </strong>
               </div>
-              <div className="flex items-center justify-between border-b border-[#f0f2ec] pb-2">
-                <span className="text-muted">已用时间</span>
-                <strong className="font-mono font-semibold text-ink">
+              <span className="h-9 w-px bg-[var(--line)]" />
+              <div>
+                <span className="block text-[11px] text-muted-light">用时</span>
+                <strong className="font-serif text-[32px] font-normal text-ink">
                   {formatTime(8 * 60 + 30 - timeLeft)}
                 </strong>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted">当前得分</span>
-                <strong className="font-mono font-semibold text-emerald">
-                  {score} / {completed ? questions.length : questionIndex + 1}
+              <span className="h-9 w-px bg-[var(--line)]" />
+              <div>
+                <span className="block text-[11px] text-muted-light">掌握度</span>
+                <strong className="font-serif text-[32px] font-normal text-emerald">
+                  +{masteryDelta}
                 </strong>
               </div>
             </div>
-            <div className="mt-4 border-t border-[var(--line)] pt-3.5">
-              <span className="mb-2 block text-[11.5px] font-semibold text-muted">知识点覆盖</span>
-              <div className="flex flex-col gap-2 text-[12px]">
-                {[
-                  { label: "依赖注入", pct: 48 },
-                  { label: "Bean 生命周期", pct: 32 },
-                  { label: "配置管理", pct: 20 },
-                ].map((row) => (
-                  <div key={row.label}>
-                    <div className="mb-1 flex justify-between text-ink-soft">
-                      <span>{row.label}</span>
-                      <span className="font-mono text-muted">{row.pct}%</span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-[#e9eee8]">
-                      <i
-                        className="block h-full rounded-full bg-emerald"
-                        style={{ width: `${row.pct}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+
+            <div className="mt-8 flex justify-center gap-3">
+              <button
+                className="button primary"
+                type="button"
+                onClick={() => onNavigate("report")}
+              >
+                查看本周学习报告 <Icon name="arrowRight" size={15} />
+              </button>
+              <button className="button secondary" type="button" onClick={restart}>
+                再练一次
+              </button>
             </div>
-          </section>
-
-          <section className="card p-5">
-            <span className="grid h-8 w-8 place-items-center rounded-[9px] bg-[#e6f3ea] text-emerald">
-              <Icon name="target" size={16} />
-            </span>
-            <h3 className="mt-2.5 mb-1 text-[15px] font-bold text-ink">怎么判断是否掌握？</h3>
-            <p className="m-0 text-[12.5px] leading-[1.6] text-muted">
-              不是答对一次就算掌握。系统会结合题型、难度、作答时长与间隔复习共同更新。
-            </p>
-            <ul className="mt-3 mb-0 flex list-none flex-col gap-1.5 p-0 text-[12px] text-ink-soft">
-              <li className="flex items-center gap-1.5">
-                <Icon name="check" size={13} /> 客观题即时批改与归因
-              </li>
-              <li className="flex items-center gap-1.5">
-                <Icon name="check" size={13} /> 证据写入学习者模型
-              </li>
-              <li className="flex items-center gap-1.5">
-                <Icon name="check" size={13} /> 自动生成计划调整建议
-              </li>
-            </ul>
-          </section>
-
-          <button
-            className="flex w-full items-center gap-3 rounded-[var(--radius-lg)] border border-[#d4e5d9] bg-[#f3faf5] p-4 text-left transition-colors duration-150 hover:border-[#b5d4be] hover:bg-[#eaf6ee]"
-            type="button"
-            onClick={() =>
-              onAskAgent(
-                `我在做这道题有点卡住：${question.prompt}，请只给我思路提示，不要直接给答案`,
-              )
-            }
-          >
-            <span className="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-white text-emerald shadow-xs">
-              <Icon name="lightbulb" size={18} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <strong className="block text-[13.5px] font-bold text-forest">被卡住了？</strong>
-              <small className="text-[11.5px] text-muted">向 AI 索要一个不剧透的思路提示</small>
-            </span>
-            <span className="text-emerald">
-              <Icon name="arrowUpRight" size={15} />
-            </span>
-          </button>
-        </aside>
-      </motion.div>
+          </motion.section>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
@@ -1659,16 +1245,16 @@ export function ReportView({
   const minVal = 48;
   const maxVal = 82;
   const coords = report.trendPoints.map((pt, idx) => {
-    const x = 56 + (idx * (732 - 56)) / Math.max(1, report.trendPoints.length - 1);
+    const x = 48 + (idx * (736 - 48)) / Math.max(1, report.trendPoints.length - 1);
     const ratio = (pt.value - minVal) / (maxVal - minVal);
-    const y = 198 - Math.max(0.05, Math.min(0.95, ratio)) * 162;
+    const y = 186 - Math.max(0.05, Math.min(0.95, ratio)) * 150;
     return { ...pt, x, y };
   });
 
   const lineD = coords
     .map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
     .join(" ");
-  const areaD = `${lineD} L ${coords[coords.length - 1]?.x.toFixed(1)} 214 L ${coords[0]?.x.toFixed(1)} 214 Z`;
+  const areaD = `${lineD} L ${coords[coords.length - 1]?.x.toFixed(1)} 200 L ${coords[0]?.x.toFixed(1)} 200 Z`;
   const activePoint = coords[hoveredIndex] ?? coords[defaultIdx];
 
   return (
@@ -1678,370 +1264,256 @@ export function ReportView({
       initial="hidden"
       animate="show"
     >
-      <PageHeader
-        eyebrow="11月30日 – 12月6日 · 第 49 周"
-        title="你的进步，藏在每一次练习里"
-        description={`本周你已完成 ${report.completedTasks} / ${report.totalTasks} 个计划任务，所有指标由学习记录实时汇总。`}
-        actions={
-          <>
-            <span className="status-chip">
-              <Icon name="calendar" size={13} /> 本周实时汇总
-            </span>
-            <motion.button
-              whileTap={{ scale: 0.97 }}
-              className="button primary compact"
-              type="button"
-              onClick={() => onAskAgent("请帮我总结本周学习报告，并给出下周建议")}
-            >
-              <Icon name="sparkles" size={14} /> 让 AI 解读
-            </motion.button>
-          </>
-        }
-      />
-
-      <motion.div className="grid grid-cols-2 gap-3 lg:grid-cols-4" variants={staggerItem}>
-        <motion.article
-          className="card flex flex-col justify-between p-4"
-          whileHover={{ y: -2 }}
-          transition={SPRING_SNAPPY}
-        >
-          <div className="flex items-center justify-between text-[12px] font-medium text-muted">
-            <span>学习时长</span>
-            <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[#e6f3ea] text-emerald">
-              <Icon name="clock" size={15} />
-            </span>
-          </div>
-          <strong className="mt-2 font-serif text-[28px] leading-none font-normal text-ink tabular-nums">
-            {report.hours}
-            <small className="ml-0.5 font-sans text-[12px] text-muted">h</small> {report.minutes}
-            <small className="ml-0.5 font-sans text-[12px] text-muted">m</small>
-          </strong>
-          <p className="mt-2 mb-0 flex items-center gap-1 text-[11.5px] font-medium text-emerald">
-            <Icon name="arrowUpRight" size={12} /> 比上周多 38 分钟
-          </p>
-        </motion.article>
-
-        <motion.article
-          className="card flex flex-col justify-between p-4"
-          whileHover={{ y: -2 }}
-          transition={SPRING_SNAPPY}
-        >
-          <div className="flex items-center justify-between text-[12px] font-medium text-muted">
-            <span>任务完成率</span>
-            <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[#e6f3ea] text-emerald">
-              <Icon name="checkCircle" size={15} />
-            </span>
-          </div>
-          <strong className="mt-2 font-serif text-[28px] leading-none font-normal text-ink tabular-nums">
-            {report.completionRate}
-            <small className="ml-0.5 font-sans text-[12px] text-muted">%</small>
-          </strong>
-          <p className="mt-2 mb-0 flex items-center gap-1 text-[11.5px] font-medium text-emerald">
-            <Icon name="arrowUpRight" size={12} /> 已完成 {report.completedTasks} 项
-          </p>
-        </motion.article>
-
-        <motion.article
-          className="card flex flex-col justify-between p-4"
-          whileHover={{ y: -2 }}
-          transition={SPRING_SNAPPY}
-        >
-          <div className="flex items-center justify-between text-[12px] font-medium text-muted">
-            <span>知识掌握</span>
-            <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[#eeecf9] text-[#625296]">
-              <Icon name="target" size={15} />
-            </span>
-          </div>
-          <strong className="mt-2 font-serif text-[28px] leading-none font-normal text-ink tabular-nums">
-            {report.overallMastery}
-            <small className="ml-0.5 font-sans text-[12px] text-muted">/100</small>
-          </strong>
-          <p className="mt-2 mb-0 flex items-center gap-1 text-[11.5px] font-medium text-emerald">
-            <Icon name="arrowUpRight" size={12} /> 本周 {report.masteryDelta >= 0 ? "+" : ""}
-            {report.masteryDelta}
-          </p>
-        </motion.article>
-
-        <motion.article
-          className="flex flex-col justify-between rounded-[var(--radius-lg)] bg-[linear-gradient(135deg,#183022,#244330)] p-4 text-[#f5f9f2] shadow-forest"
-          whileHover={{ y: -2 }}
-          transition={SPRING_SNAPPY}
-        >
-          <div className="flex items-center justify-between text-[12px] font-medium text-[rgba(240,247,237,0.75)]">
-            <span>学习连续性</span>
-            <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-white/10 text-lime">
-              <Icon name="flame" size={15} />
-            </span>
-          </div>
-          <strong className="mt-2 font-serif text-[28px] leading-none font-normal text-white tabular-nums">
-            {report.streakDays}
-            <small className="ml-0.5 font-sans text-[12px] text-lime">天</small>
-          </strong>
-          <p className="mt-2 mb-0 text-[11.5px] text-[rgba(240,247,237,0.72)]">
-            距离个人新纪录还差 3 天
-          </p>
-        </motion.article>
-      </motion.div>
-
-      <motion.div
-        className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(270px,0.85fr)]"
+      {/* Editorial Magazine Weekly Review Header */}
+      <motion.header
+        className="flex flex-col justify-between gap-4 border-b border-[var(--line)] pb-6 md:flex-row md:items-end"
         variants={staggerItem}
       >
-        <section className="card p-5">
-          <div className="card-heading items-center">
-            <div>
-              <span className="section-kicker">掌握趋势</span>
-              <h3>知识掌握度变化</h3>
-            </div>
-            <div className="flex items-center gap-3 text-[11.5px] text-muted">
-              <span className="flex items-center gap-1.5">
-                <i className="h-2 w-2 rounded-full bg-emerald" /> 掌握度
-              </span>
-              <span className="flex items-center gap-1.5">
-                <i className="h-[2px] w-3.5 border-t border-dashed border-[#a5b5a9]" /> 目标线
-              </span>
-            </div>
+        <div>
+          <div className="eyebrow">
+            <span />
+            第 49 周复盘 · 11月30日 – 12月6日
           </div>
+          <h1 className="m-0 text-[clamp(26px,2.8vw,34px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
+            你正在从「知道定义」走向「稳定判断」。
+          </h1>
+        </div>
+        <button
+          className="button primary compact"
+          type="button"
+          onClick={() => onAskAgent("请帮我总结本周学习报告，并给出下周建议")}
+        >
+          <Icon name="sparkles" size={14} /> 让 AI 深度解读
+        </button>
+      </motion.header>
 
-          <div className="mt-3 flex items-baseline justify-between gap-2">
-            <div className="flex items-baseline gap-2.5">
+      {/* Pure Editorial Metrics Band — Hairline Divided, Zero Cards */}
+      <motion.section
+        className="grid grid-cols-2 gap-6 border-b border-[var(--line)] py-6 lg:grid-cols-4"
+        variants={staggerItem}
+      >
+        <div>
+          <span className="text-[12px] text-muted">本周投入</span>
+          <strong className="mt-1 block font-serif text-[34px] leading-none font-normal text-ink tabular-nums">
+            {report.hours}
+            <small className="font-sans text-[13px] text-muted">h</small> {report.minutes}
+            <small className="font-sans text-[13px] text-muted">m</small>
+          </strong>
+          <span className="mt-1.5 block text-[11.5px] text-emerald">较上周 +38 分钟</span>
+        </div>
+        <div className="lg:border-l lg:border-[var(--line)] lg:pl-6">
+          <span className="text-[12px] text-muted">计划完成率</span>
+          <strong className="mt-1 block font-serif text-[34px] leading-none font-normal text-ink tabular-nums">
+            {report.completionRate}
+            <small className="font-sans text-[13px] text-muted">%</small>
+          </strong>
+          <span className="mt-1.5 block text-[11.5px] text-muted">
+            已完成 {report.completedTasks} / {report.totalTasks} 项
+          </span>
+        </div>
+        <div className="lg:border-l lg:border-[var(--line)] lg:pl-6">
+          <span className="text-[12px] text-muted">综合掌握度</span>
+          <strong className="mt-1 block font-serif text-[34px] leading-none font-normal text-emerald tabular-nums">
+            {report.overallMastery}
+            <small className="font-sans text-[13px] text-muted">/100</small>
+          </strong>
+          <span className="mt-1.5 block text-[11.5px] text-emerald">
+            本周 {report.masteryDelta >= 0 ? "+" : ""}
+            {report.masteryDelta} 分
+          </span>
+        </div>
+        <div className="lg:border-l lg:border-[var(--line)] lg:pl-6">
+          <span className="text-[12px] text-muted">连续学习</span>
+          <strong className="mt-1 block font-serif text-[34px] leading-none font-normal text-ink tabular-nums">
+            {report.streakDays}
+            <small className="font-sans text-[13px] text-muted">天</small>
+          </strong>
+          <span className="mt-1.5 block text-[11.5px] text-muted">距个人纪录差 3 天</span>
+        </div>
+      </motion.section>
+
+      {/* Open Full-Width Trend Canvas */}
+      <motion.section className="border-b border-[var(--line)] py-7" variants={staggerItem}>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <span className="section-kicker">掌握度曲线</span>
+            <div className="mt-1 flex items-baseline gap-3">
               <strong className="font-serif text-[32px] leading-none font-normal text-forest tabular-nums">
                 {activePoint?.value ?? report.overallMastery}
               </strong>
-              <span className="text-[12.5px] text-muted">
-                {activePoint?.note ?? "当前掌握度"}
+              <span className="text-[13px] text-muted">
+                {activePoint?.label} · {activePoint?.note ?? "当前掌握度"}
               </span>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-[7px] bg-[#eaf5ed] px-2 py-0.5 text-[11.5px] font-semibold text-emerald">
-              <Icon name="arrowUpRight" size={12} /> +{Math.max(1, report.masteryDelta)} 本周
-            </span>
           </div>
+          <span className="text-[11.5px] text-muted-light">悬停或点击节点查看每日突破</span>
+        </div>
 
-          <div className="mt-2 w-full overflow-hidden">
-            <svg
-              className="h-auto w-full"
-              viewBox="0 0 760 245"
-              role="img"
-              aria-label="本周知识掌握度趋势图"
-            >
-              <defs>
-                <linearGradient id="reportAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2c7a4b" stopOpacity="0.26" />
-                  <stop offset="100%" stopColor="#2c7a4b" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <g stroke="#eaeee8" strokeWidth="1">
-                <line x1="56" y1="42" x2="736" y2="42" />
-                <line x1="56" y1="96" x2="736" y2="96" />
-                <line x1="56" y1="150" x2="736" y2="150" />
-                <line x1="56" y1="204" x2="736" y2="204" />
-              </g>
-              <g fill="#8a998f" fontSize="11" fontFamily="var(--font-mono)">
-                <text x="16" y="46">78</text>
-                <text x="16" y="100">68</text>
-                <text x="16" y="154">58</text>
-                <text x="16" y="208">48</text>
-              </g>
-              <path
-                d="M56 88 H736"
-                fill="none"
-                stroke="#b2c4b7"
-                strokeWidth="1.5"
-                strokeDasharray="5 5"
-              />
-              <motion.path
-                d={areaD}
-                fill="url(#reportAreaGrad)"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.7 }}
-              />
-              <motion.path
-                d={lineD}
-                fill="none"
-                stroke="#2c7a4b"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 1.0, ease: EASE_EDITORIAL }}
-              />
-              {coords.map((pt, idx) => (
-                <g
-                  key={pt.label}
-                  className="cursor-pointer"
-                  onMouseEnter={() => setHoveredIndex(idx)}
-                  onClick={() => setHoveredIndex(idx)}
-                >
-                  <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={hoveredIndex === idx ? 6 : 4}
-                    fill={hoveredIndex === idx ? "#183022" : "#ffffff"}
-                    stroke="#2c7a4b"
-                    strokeWidth={hoveredIndex === idx ? 3 : 2.5}
-                  />
-                </g>
-              ))}
-              <g fill="#7c8b81" fontSize="11.5">
-                {coords.map((pt) => (
-                  <text key={pt.label} x={pt.x} y="236" textAnchor="middle">
-                    {pt.label}
-                  </text>
-                ))}
-              </g>
-            </svg>
-          </div>
-        </section>
-
-        <aside className="card flex flex-col justify-between border-[#d4e5d9] bg-[linear-gradient(155deg,#f4fbf6,#ecf5ee)] p-5">
-          <div>
-            <div className="flex items-center gap-2 text-[12px] font-bold text-forest">
-              <span className="ai-badge">
-                <Icon name="sparkles" size={14} />
-              </span>
-              <span>AI 周报解读</span>
-            </div>
-            <h3 className="mt-3 mb-2 text-[16.5px] leading-[1.4] font-bold text-ink">
-              你正在从“知道定义”走向“稳定判断”。
-            </h3>
-            <p className="m-0 text-[12.5px] leading-[1.6] text-ink-soft">
-              本周最大的进步不是刷了多少题，而是开始稳定使用「必需 / 可选」规则区分注入方式。
-            </p>
-            <div className="mt-4 flex flex-col gap-3">
-              <div className="flex items-start gap-2.5 rounded-[11px] border border-[#d6e4d9] bg-white/80 p-3">
-                <span className="font-serif text-[16px] leading-none text-emerald">01</span>
-                <p className="m-0 text-[12px] leading-[1.55] text-muted">
-                  <strong className="mb-0.5 block text-[12.5px] text-ink">最明显的进步</strong>
-                  IoC 容器稳定保持已掌握，依赖注入得分稳步抬升。
-                </p>
-              </div>
-              <div className="flex items-start gap-2.5 rounded-[11px] border border-[#d6e4d9] bg-white/80 p-3">
-                <span className="font-serif text-[16px] leading-none text-amber">02</span>
-                <p className="m-0 text-[12px] leading-[1.55] text-muted">
-                  <strong className="mb-0.5 block text-[12.5px] text-ink">仍需关注</strong>
-                  Bean 生命周期缺少代码验证证据，建议下周安排 2 次小实验。
-                </p>
-              </div>
-            </div>
-          </div>
-          <button
-            className="text-button mt-4"
-            type="button"
-            onClick={() => onAskAgent("详细解读我本周的学习报告")}
+        <div className="mt-3 w-full">
+          <svg
+            className="h-auto w-full"
+            viewBox="0 0 760 228"
+            role="img"
+            aria-label="本周知识掌握度趋势图"
           >
-            展开完整解读 <Icon name="arrowUpRight" size={14} />
-          </button>
-        </aside>
-      </motion.div>
+            <defs>
+              <linearGradient id="reportAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--emerald)" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="var(--emerald)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <g stroke="var(--line)" strokeWidth="1">
+              <line x1="48" y1="38" x2="736" y2="38" />
+              <line x1="48" y1="90" x2="736" y2="90" />
+              <line x1="48" y1="142" x2="736" y2="142" />
+              <line x1="48" y1="194" x2="736" y2="194" />
+            </g>
+            <g fill="var(--muted)" fontSize="11" fontFamily="var(--font-mono)">
+              <text x="14" y="42">78</text>
+              <text x="14" y="94">68</text>
+              <text x="14" y="146">58</text>
+              <text x="14" y="198">48</text>
+            </g>
+            <path
+              d="M48 82 H736"
+              fill="none"
+              stroke="var(--line-strong)"
+              strokeWidth="1.2"
+              strokeDasharray="4 4"
+            />
+            <motion.path
+              d={areaD}
+              fill="url(#reportAreaGrad)"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.6 }}
+            />
+            <motion.path
+              d={lineD}
+              fill="none"
+              stroke="var(--emerald)"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.9, ease: EASE_EDITORIAL }}
+            />
+            {coords.map((pt, idx) => (
+              <g
+                key={pt.label}
+                className="cursor-pointer outline-none"
+                tabIndex={0}
+                role="button"
+                aria-label={`${pt.label}：掌握度 ${pt.value} 分，${pt.note}`}
+                onMouseEnter={() => setHoveredIndex(idx)}
+                onFocus={() => setHoveredIndex(idx)}
+                onClick={() => setHoveredIndex(idx)}
+              >
+                <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={hoveredIndex === idx ? 5.5 : 3.5}
+                  fill={hoveredIndex === idx ? "var(--ink)" : "var(--paper)"}
+                  stroke="var(--emerald)"
+                  strokeWidth={hoveredIndex === idx ? 2.5 : 2}
+                />
+              </g>
+            ))}
+            <g fill="var(--muted)" fontSize="11.5">
+              {coords.map((pt) => (
+                <text key={pt.label} x={pt.x} y="220" textAnchor="middle">
+                  {pt.label}
+                </text>
+              ))}
+            </g>
+          </svg>
+        </div>
+      </motion.section>
 
-      <motion.div
-        className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.9fr)]"
+      {/* Bottom Open Two-Column Split: Knowledge Delta | Next Week Action */}
+      <motion.section
+        className="mt-7 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.25fr)_1px_minmax(280px,0.85fr)]"
         variants={staggerItem}
       >
-        <section className="card p-5">
-          <div className="card-heading items-center">
-            <div>
-              <span className="section-kicker">分项变化</span>
-              <h3>本周知识点变化</h3>
-            </div>
+        <div>
+          <div className="flex items-baseline justify-between">
+            <h3 className="m-0 text-[15px] font-bold text-ink">各知识点本周增幅</h3>
             <button
               className="text-button"
               type="button"
               onClick={() => onAskAgent("帮我分析本周知识点掌握度变化的原因")}
             >
-              查看依据 <Icon name="arrowRight" size={13} />
+              分析原因 <Icon name="arrowRight" size={13} />
             </button>
           </div>
-          <div className="mt-4 flex flex-col gap-3">
+          <div className="mt-4 flex flex-col gap-3.5">
             {report.knowledgeComparison.map((item) => {
               const delta = Math.max(0, item.score - item.previousScore);
               return (
                 <div
-                  className="grid grid-cols-[120px_minmax(0,1fr)_42px_42px] items-center gap-3 text-[12.5px]"
+                  className="grid grid-cols-[120px_minmax(0,1fr)_40px_40px] items-center gap-3 text-[12.5px]"
                   key={item.id}
                 >
-                  <div className="flex items-center gap-2 truncate">
-                    <span className={`knowledge-dot ${item.tone}`} />
-                    <strong className="truncate font-medium text-ink">{item.name}</strong>
-                  </div>
-                  <div className="relative h-2 overflow-hidden rounded-full bg-[#eaeee8]">
+                  <span className="truncate font-medium text-ink">{item.name}</span>
+                  <div className="relative h-1.5 overflow-hidden rounded-full bg-surface-hover">
                     <motion.i
-                      className="absolute top-0 left-0 block h-full rounded-l-full bg-[#c6d3c9]"
+                      className="absolute top-0 left-0 block h-full bg-mint-deep"
                       initial={{ width: 0 }}
                       animate={{ width: `${item.previousScore}%` }}
                       transition={{ duration: 0.6, ease: EASE_EDITORIAL }}
                     />
                     <motion.i
-                      className={`absolute top-0 block h-full rounded-r-full ${TONE_BAR[item.tone] ?? TONE_BAR.strong}`}
+                      className={`absolute top-0 block h-full ${TONE_BAR[item.tone] ?? TONE_BAR.strong}`}
                       initial={{ width: 0 }}
                       animate={{ width: `${delta}%` }}
                       style={{ left: `${item.previousScore}%` }}
-                      transition={{ duration: 0.7, delay: 0.15, ease: EASE_EDITORIAL }}
+                      transition={{ duration: 0.7, delay: 0.12, ease: EASE_EDITORIAL }}
                     />
                   </div>
                   <span className="text-right font-mono text-[11.5px] font-semibold text-emerald">
                     +{delta}
                   </span>
-                  <strong className="text-right font-mono text-[12.5px] font-semibold text-ink">
+                  <strong className="text-right font-mono text-[12.5px] text-ink">
                     {item.score}%
                   </strong>
                 </div>
               );
             })}
           </div>
-          <div className="mt-4 flex items-center gap-4 border-t border-[var(--line)] pt-3 text-[11.5px] text-muted">
-            <span className="flex items-center gap-1.5">
-              <i className="h-2 w-2 rounded-full bg-[#c6d3c9]" /> 上周基线
-            </span>
-            <span className="flex items-center gap-1.5">
-              <i className="h-2 w-2 rounded-full bg-emerald" /> 本周提升
-            </span>
-          </div>
-        </section>
+        </div>
 
-        <section className="flex flex-col justify-between rounded-[var(--radius-lg)] bg-[linear-gradient(140deg,#183022,#234230)] p-6 text-[#f5f9f2] shadow-forest">
+        <div className="hidden bg-[var(--line)] lg:block" />
+
+        <div className="flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold tracking-[0.06em] text-[rgba(240,247,237,0.65)]">
-                下周建议
-              </span>
-              <span className="rounded-full border border-[rgba(199,238,122,0.28)] bg-[rgba(199,238,122,0.12)] px-2.5 py-0.5 text-[11px] font-semibold text-lime">
-                AI 规划
-              </span>
-            </div>
-            <h3 className="mt-3 mb-2 text-[19px] leading-[1.35] font-bold">
-              下周，把 Bean 生命周期补成下一块拼图。
+            <span className="text-[11.5px] font-semibold text-emerald">下周行动建议</span>
+            <h3 className="mt-1.5 mb-2 text-[18px] leading-[1.35] font-bold text-ink">
+              把 Bean 生命周期补成下一块拼图。
             </h3>
-            <p className="m-0 text-[12.5px] leading-[1.6] text-[rgba(240,247,237,0.74)]">
-              基于本周证据，建议减少重复阅读讲解，增加 2 次代码验证和 1 次间隔延迟测评。
+            <p className="m-0 text-[13px] leading-[1.65] text-muted">
+              IoC 容器已稳固，但 Bean 生命周期缺少代码验证证据。建议下周减少重复阅读，直接安排 2 次初始化小实验与 1 次间隔测评。
             </p>
-            <div className="mt-4 flex items-center gap-3 rounded-[12px] border border-white/12 bg-white/[0.06] p-3">
-              <span className="grid h-8 w-8 flex-none place-items-center rounded-[9px] bg-[rgba(199,238,122,0.16)] text-lime">
-                <Icon name="target" size={16} />
-              </span>
-              <div>
-                <small className="block text-[11px] text-[rgba(240,247,237,0.64)]">
-                  下周核心目标
-                </small>
-                <strong className="text-[13px] font-semibold text-white">
-                  独立完成 Bean 生命周期初始化实验
-                </strong>
-              </div>
-            </div>
           </div>
-          <motion.button
-            whileTap={{ scale: 0.97 }}
-            className="button lime compact full mt-5"
-            type="button"
-            onClick={() => onAskAgent("帮我制定下周学习计划")}
-          >
-            让 AI 制定下周计划 <Icon name="arrowRight" size={15} />
-          </motion.button>
-        </section>
-      </motion.div>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <button
+              className="button primary compact"
+              type="button"
+              onClick={() => onAskAgent("帮我制定下周学习计划")}
+            >
+              一键生成下周计划 <Icon name="arrowRight" size={14} />
+            </button>
+            <button
+              className="button secondary compact"
+              type="button"
+              onClick={() => onAskAgent("详细解读我本周的学习报告")}
+            >
+              展开周报全文
+            </button>
+          </div>
+        </div>
+      </motion.section>
     </motion.div>
   );
 }
