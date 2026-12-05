@@ -129,7 +129,6 @@ export function DiagnosisView({
               className="group grid grid-cols-1 items-center gap-3 border-b border-[var(--line)] py-4 transition-colors hover:bg-surface-hover md:grid-cols-[190px_120px_minmax(0,1fr)_auto]"
             >
               <div className="flex items-center gap-2.5">
-                <span className={`knowledge-dot ${point.tone}`} />
                 <div>
                   <strong className="block text-[14px] font-semibold text-ink">
                     {point.name}
@@ -192,11 +191,6 @@ export function DiagnosisView({
           <div className="flex flex-col gap-3">
             {db.evidence.slice(0, 4).map((item) => (
               <div key={item.id} className="flex items-start gap-2.5 text-[12.5px]">
-                <i
-                  className={`mt-1.5 h-2 w-2 flex-none rounded-full ${
-                    item.outcome === "fail" ? "bg-orange" : "bg-emerald"
-                  }`}
-                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <strong className="font-medium text-ink">{item.summary}</strong>

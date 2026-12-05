@@ -123,7 +123,7 @@ export function AgentPanel({
               <div>
                 <div className="flex items-center gap-2">
                   <strong className="text-[14px] font-bold text-ink">伴学助手</strong>
-                  <span className="inline-flex items-center gap-[5px] text-[11.5px] font-semibold text-success before:h-[6px] before:w-[6px] before:rounded-full before:bg-success before:content-['']">
+                  <span className="inline-flex items-center text-[11.5px] font-semibold text-success">
                     {isStreaming ? "生成中" : "在线"}
                   </span>
                 </div>

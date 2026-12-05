@@ -20,6 +20,17 @@ const noopStorage: StateStorage = {
   removeItem: () => {},
 };
 
+export const DEFAULT_AGENT_PANEL_WIDTH = 368;
+export const MIN_AGENT_PANEL_WIDTH = 300;
+export const MAX_AGENT_PANEL_WIDTH = 520;
+
+function clampAgentPanelWidth(width: unknown): number {
+  if (typeof width !== "number" || !Number.isFinite(width)) {
+    return DEFAULT_AGENT_PANEL_WIDTH;
+  }
+  return Math.min(MAX_AGENT_PANEL_WIDTH, Math.max(MIN_AGENT_PANEL_WIDTH, Math.round(width)));
+}
+
 export type TutorTab = "explain" | "code" | "check";
 
 interface UIState {
@@ -29,6 +40,7 @@ interface UIState {
   notificationsOpen: boolean;
   settingsOpen: boolean;
   agentPanelOpen: boolean;
+  agentPanelWidth: number;
   selectedMaterialId: string;
   activeTutorTab: TutorTab;
 
@@ -42,6 +54,7 @@ interface UIState {
   setSettingsOpen: (open: boolean) => void;
   setAgentPanelOpen: (open: boolean) => void;
   toggleAgentPanel: () => void;
+  setAgentPanelWidth: (width: number) => void;
   setSelectedMaterialId: (id: string) => void;
   setActiveTutorTab: (tab: TutorTab) => void;
   openMaterialCitation: (materialId?: string) => void;
@@ -59,6 +72,7 @@ export const useUIStore = create<UIState>()(
       notificationsOpen: false,
       settingsOpen: false,
       agentPanelOpen: false,
+      agentPanelWidth: DEFAULT_AGENT_PANEL_WIDTH,
       selectedMaterialId: "",
       activeTutorTab: "explain",
 
@@ -98,6 +112,7 @@ export const useUIStore = create<UIState>()(
       setAgentPanelOpen: (open) => set({ agentPanelOpen: open }),
       toggleAgentPanel: () =>
         set((state) => ({ agentPanelOpen: !state.agentPanelOpen })),
+      setAgentPanelWidth: (width) => set({ agentPanelWidth: clampAgentPanelWidth(width) }),
       setSelectedMaterialId: (id) => set({ selectedMaterialId: id }),
       setActiveTutorTab: (tab) => set({ activeTutorTab: tab }),
 
@@ -127,6 +142,7 @@ export const useUIStore = create<UIState>()(
       partialize: (state) => ({
         currentView: state.currentView,
         agentPanelOpen: state.agentPanelOpen,
+        agentPanelWidth: state.agentPanelWidth,
         selectedMaterialId: state.selectedMaterialId,
         activeTutorTab: state.activeTutorTab,
       }),
@@ -138,6 +154,7 @@ export const useUIStore = create<UIState>()(
           ...current,
           ...raw,
           currentView: nextView,
+          agentPanelWidth: clampAgentPanelWidth(raw.agentPanelWidth),
         };
       },
     },

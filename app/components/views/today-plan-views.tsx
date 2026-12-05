@@ -103,8 +103,7 @@ export function TodayView({
         {/* Pure Typographic KPIs — Hairline Divided */}
         <div className="flex flex-none items-center gap-5 sm:gap-6">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
-              <i className="h-1.5 w-1.5 rounded-full bg-[#598987]" aria-hidden="true" />
+            <span className="inline-flex items-center text-[11.5px] text-muted">
               今日专注
             </span>
             <strong className="block font-serif text-[26px] leading-none font-normal text-ink tabular-nums">
@@ -114,8 +113,7 @@ export function TodayView({
           </div>
           <span className="h-7 w-px bg-line" aria-hidden="true" />
           <div>
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
-              <i className="h-1.5 w-1.5 rounded-full bg-[#ffd000]" aria-hidden="true" />
+            <span className="inline-flex items-center text-[11.5px] text-muted">
               连续学习
             </span>
             <strong className="block font-serif text-[26px] leading-none font-normal text-ink tabular-nums">
@@ -136,18 +134,12 @@ export function TodayView({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-muted">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold ${
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-semibold ${
                   timerRunning
                     ? "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
                     : "border-[var(--amber-border)] bg-[var(--amber-bg)] text-amber"
                 }`}
               >
-                <i
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    timerRunning ? "bg-[#ff6670]" : "bg-[#ffd000]"
-                  }`}
-                  aria-hidden="true"
-                />
                 {timerRunning ? "专注进行中" : "当前建议优先"}
               </span>
               <span>预计 {activeTask.durationMinutes} 分钟</span>

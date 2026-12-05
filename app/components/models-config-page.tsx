@@ -13,45 +13,51 @@ import {
   type LLMRoutingSettings,
   type LLMStorePublicPayload,
 } from "@/lib/llm-types";
-import { SPRING_SNAPPY } from "./motion-primitives";
+import {
+  EASE_EDITORIAL,
+  PageHeader,
+  SPRING_SNAPPY,
+  staggerContainer,
+  staggerItem,
+} from "./motion-primitives";
 import { ThemeToggle } from "./theme-toggle";
-import { Icon } from "./ui-icon";
+import { Icon, type IconName } from "./ui-icon";
+
+type WorkspaceTab = "models" | "presets" | "playground";
 
 const ROUTING_MODE_OPTIONS: {
   id: LLMRoutingMode;
-  shortLabel: string;
+  label: string;
   description: string;
+  icon: IconName;
 }[] = [
   {
     id: "llm-first",
-    shortLabel: "大模型优先",
-    description: "优先调用主模型；异常时自动回退备用模型或内置智能体",
+    label: "大模型优先",
+    description: "优先调用主模型，异常时自动回退备用模型或内置智能体。",
+    icon: "zap",
   },
   {
     id: "agent-with-fallback",
-    shortLabel: "智能体优先",
-    description: "日常由内置智能体驱动；不可用或指定时切换大模型",
+    label: "智能体优先",
+    description: "日常由内置伴学智能体响应，必要时再切换外部大模型。",
+    icon: "sparkles",
   },
   {
     id: "agent-only",
-    shortLabel: "仅智能体",
-    description: "离线模式，不发起任何外部大模型请求",
+    label: "仅内置智能体",
+    description: "纯离线运行，不发起任何外部大模型网络请求。",
+    icon: "lock",
   },
 ];
 
 const PROVIDER_SHORT_LABEL: Record<LLMProviderType, string> = {
-  gateway: "Gateway",
+  gateway: "AI Gateway",
   "openai-compatible": "OpenAI 兼容",
   openai: "OpenAI",
   anthropic: "Anthropic",
-  google: "Gemini",
+  google: "Google Gemini",
 };
-
-const DENSE_INPUT_CLASS =
-  "w-full h-8 rounded-[8px] border border-line-strong bg-paper px-2.5 text-[12.5px] text-ink placeholder:text-muted-light transition-colors focus:border-emerald focus:outline-none focus:ring-2 focus:ring-emerald/15";
-
-const DENSE_SELECT_CLASS =
-  "h-7 rounded-[7px] border border-line-strong bg-paper px-2 text-[12px] font-medium text-ink transition-colors focus:border-emerald focus:outline-none focus:ring-2 focus:ring-emerald/15";
 
 interface ModelFormState {
   id: string | null;
@@ -160,30 +166,15 @@ export function ModelsConfigPage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
 
-  // Left-rail search & presets fold
+  // Active tab & search
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("models");
   const [searchQuery, setSearchQuery] = useState("");
-  const [presetsExpanded, setPresetsExpanded] = useState(true);
 
-  // Selection & inline editor state
-  const initialSelected = useMemo(() => {
-    if (!initialData || initialData.models.length === 0) return null;
-    return (
-      initialData.models.find((m) => m.id === initialData.settings.activeModelId) ??
-      initialData.models[0] ??
-      null
-    );
-  }, [initialData]);
-
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => initialSelected?.id ?? null,
-  );
-  const [isCreating, setIsCreating] = useState<boolean>(
-    () => (initialData ? initialData.models.length === 0 : false),
-  );
+  // Slide-over editor drawer state
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingModelId, setEditingModelId] = useState<string | null>(null);
   const [activePresetLabel, setActivePresetLabel] = useState<string | null>(null);
-  const [form, setForm] = useState<ModelFormState>(() =>
-    initialSelected ? modelToForm(initialSelected) : createEmptyForm(),
-  );
+  const [form, setForm] = useState<ModelFormState>(() => createEmptyForm());
   const [showKey, setShowKey] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [draftTesting, setDraftTesting] = useState(false);
@@ -193,9 +184,9 @@ export function ModelsConfigPage({
     message: string;
   } | null>(null);
 
-  // Docked live verification console
+  // Live playground state
   const [playgroundModelId, setPlaygroundModelId] = useState(
-    () => initialSelected?.id ?? "",
+    () => initialData?.settings.activeModelId ?? initialData?.models[0]?.id ?? "",
   );
   const [playgroundPrompt, setPlaygroundPrompt] = useState(
     "用一句话解释为什么 Spring 推荐构造器注入而不是字段注入。",
@@ -217,45 +208,34 @@ export function ModelsConfigPage({
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const syncSelection = useCallback(
-    (payload: LLMStorePublicPayload, preferredId?: string | null) => {
+  // Close drawer on Escape
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [drawerOpen]);
+
+  const applyStorePayload = useCallback(
+    (payload: LLMStorePublicPayload, preferredPlaygroundId?: string | null) => {
       setSettings(payload.settings);
       setModels(payload.models);
-
-      if (payload.models.length === 0) {
-        setSelectedId(null);
-        setIsCreating(true);
-        setForm(createEmptyForm());
-        setPlaygroundModelId("");
-        return;
-      }
-
-      const targetId =
-        preferredId && payload.models.some((m) => m.id === preferredId)
-          ? preferredId
-          : selectedId && payload.models.some((m) => m.id === selectedId)
-            ? selectedId
-            : (payload.settings.activeModelId ?? payload.models[0].id);
-
-      const targetModel =
-        payload.models.find((m) => m.id === targetId) ?? payload.models[0];
-
-      if (preferredId !== undefined || !isCreating) {
-        setSelectedId(targetModel.id);
-        setIsCreating(false);
-        setActivePresetLabel(null);
-        setForm(modelToForm(targetModel));
-      }
-
       setPlaygroundModelId((prev) => {
-        if (preferredId && payload.models.some((m) => m.id === preferredId)) {
-          return preferredId;
+        if (
+          preferredPlaygroundId &&
+          payload.models.some((m) => m.id === preferredPlaygroundId)
+        ) {
+          return preferredPlaygroundId;
         }
         if (prev && payload.models.some((m) => m.id === prev)) return prev;
         return payload.settings.activeModelId ?? payload.models[0]?.id ?? "";
       });
     },
-    [isCreating, selectedId],
+    [],
   );
 
   useEffect(() => {
@@ -267,20 +247,7 @@ export function ModelsConfigPage({
         if (!res.ok) throw new Error("无法加载大模型配置");
         const data = (await res.json()) as LLMStorePublicPayload;
         if (!cancelled) {
-          setSettings(data.settings);
-          setModels(data.models);
-          if (data.models.length > 0) {
-            const first =
-              data.models.find((m) => m.id === data.settings.activeModelId) ??
-              data.models[0];
-            setSelectedId(first.id);
-            setIsCreating(false);
-            setForm(modelToForm(first));
-            setPlaygroundModelId(first.id);
-          } else {
-            setIsCreating(true);
-            setForm(createEmptyForm());
-          }
+          applyStorePayload(data);
         }
       } catch (err) {
         if (!cancelled) {
@@ -295,16 +262,16 @@ export function ModelsConfigPage({
     return () => {
       cancelled = true;
     };
-  }, [initialData, showToast]);
+  }, [applyStorePayload, initialData, showToast]);
 
   const enabledModels = useMemo(() => models.filter((m) => m.enabled), [models]);
   const activeModel = useMemo(
     () => models.find((m) => m.id === settings.activeModelId) ?? null,
     [models, settings.activeModelId],
   );
-  const selectedModel = useMemo(
-    () => (!isCreating && selectedId ? models.find((m) => m.id === selectedId) ?? null : null),
-    [isCreating, models, selectedId],
+  const editingModel = useMemo(
+    () => (editingModelId ? models.find((m) => m.id === editingModelId) ?? null : null),
+    [editingModelId, models],
   );
 
   const filteredModels = useMemo(() => {
@@ -319,36 +286,33 @@ export function ModelsConfigPage({
     );
   }, [models, searchQuery]);
 
+  const isCreating = editingModelId === null;
   const dirty = useMemo(
-    () => (isCreating ? true : isFormDirty(form, selectedModel)),
-    [form, isCreating, selectedModel],
+    () => (isCreating ? true : isFormDirty(form, editingModel)),
+    [editingModel, form, isCreating],
   );
 
-  const selectModel = (model: LLMModelConfigPublic) => {
-    setIsCreating(false);
-    setActivePresetLabel(null);
-    setSelectedId(model.id);
-    setForm(modelToForm(model));
-    setShowKey(false);
-    setDraftTestResult(null);
-    setConfirmDeleteId(null);
-    setPlaygroundModelId(model.id);
-  };
-
-  const startCreate = (preset?: LLMProviderPreset) => {
-    setIsCreating(true);
+  const openCreateDrawer = (preset?: LLMProviderPreset) => {
+    setEditingModelId(null);
     setActivePresetLabel(preset?.label ?? null);
     setForm(createEmptyForm(preset));
     setShowKey(false);
     setDraftTestResult(null);
-    setConfirmDeleteId(null);
+    setDrawerOpen(true);
   };
 
-  const cancelCreate = () => {
-    if (models.length === 0) return;
-    const target =
-      models.find((m) => m.id === selectedId) ?? activeModel ?? models[0];
-    selectModel(target);
+  const openEditDrawer = (model: LLMModelConfigPublic) => {
+    setEditingModelId(model.id);
+    setActivePresetLabel(null);
+    setForm(modelToForm(model));
+    setShowKey(false);
+    setDraftTestResult(null);
+    setDrawerOpen(true);
+  };
+
+  const openPlaygroundFor = (modelId: string) => {
+    setPlaygroundModelId(modelId);
+    setActiveTab("playground");
   };
 
   const updateRouting = async (patch: Partial<LLMRoutingSettings>) => {
@@ -364,14 +328,7 @@ export function ModelsConfigPage({
         showToast(data.error ?? "更新策略失败");
         return;
       }
-      setSettings(data.settings);
-      setModels(data.models);
-      if (selectedModel) {
-        const refreshed = data.models.find((m) => m.id === selectedModel.id);
-        if (refreshed && !dirty) {
-          setForm(modelToForm(refreshed));
-        }
-      }
+      applyStorePayload(data);
       showToast("调用策略已更新");
     } finally {
       setSavingRouting(false);
@@ -414,8 +371,10 @@ export function ModelsConfigPage({
         return;
       }
       const nextId = isEdit ? form.id : (data.createdId ?? data.models[0]?.id ?? null);
-      syncSelection(data, nextId);
+      applyStorePayload(data, nextId);
       setDraftTestResult(null);
+      setDrawerOpen(false);
+      setActiveTab("models");
       showToast(isEdit ? "配置已保存" : "已创建模型配置");
     } finally {
       setSubmitting(false);
@@ -451,8 +410,7 @@ export function ModelsConfigPage({
         store?: LLMStorePublicPayload;
       };
       if (data.store) {
-        setSettings(data.store.settings);
-        setModels(data.store.models);
+        applyStorePayload(data.store);
       }
       setDraftTestResult({
         ok: data.ok,
@@ -486,8 +444,7 @@ export function ModelsConfigPage({
         store?: LLMStorePublicPayload;
       };
       if (data.store) {
-        setSettings(data.store.settings);
-        setModels(data.store.models);
+        applyStorePayload(data.store);
       }
       showToast(
         data.ok
@@ -510,11 +467,7 @@ export function ModelsConfigPage({
       showToast(data.error ?? "更新状态失败");
       return;
     }
-    setSettings(data.settings);
-    setModels(data.models);
-    if (selectedModel?.id === model.id) {
-      setForm((prev) => ({ ...prev, enabled: !model.enabled }));
-    }
+    applyStorePayload(data);
     showToast(!model.enabled ? `已启用「${model.name}」` : `已停用「${model.name}」`);
   };
 
@@ -526,7 +479,10 @@ export function ModelsConfigPage({
       return;
     }
     setConfirmDeleteId(null);
-    syncSelection(data, null);
+    if (editingModelId === model.id) {
+      setDrawerOpen(false);
+    }
+    applyStorePayload(data);
     showToast(`已删除「${model.name}」`);
   };
 
@@ -552,8 +508,7 @@ export function ModelsConfigPage({
         store?: LLMStorePublicPayload;
       };
       if (data.store) {
-        setSettings(data.store.settings);
-        setModels(data.store.models);
+        applyStorePayload(data.store);
       }
       setPlaygroundOutput({
         ok: data.ok,
@@ -566,61 +521,100 @@ export function ModelsConfigPage({
   };
 
   const providerMeta = LLM_PROVIDER_META[form.provider];
-  const isSelectedActive = Boolean(selectedModel && settings.activeModelId === selectedModel.id);
-  const isSelectedFallback = Boolean(
-    selectedModel && settings.fallbackModelId === selectedModel.id,
-  );
-  const isSelectedTesting = Boolean(selectedModel && testingId === selectedModel.id);
-
-  const activeTelemetry = draftTestResult
-    ? {
-        ok: draftTestResult.ok,
-        latencyMs: draftTestResult.latencyMs,
-        message: draftTestResult.message,
-        label: draftTestResult.ok ? "草稿连通通过" : "草稿测试失败",
-      }
-    : selectedModel &&
-        selectedModel.lastTestStatus &&
-        selectedModel.lastTestStatus !== "idle"
-      ? {
-          ok: selectedModel.lastTestStatus === "ok",
-          latencyMs: selectedModel.lastTestLatencyMs ?? 0,
-          message: selectedModel.lastTestMessage ?? "",
-          label: selectedModel.lastTestStatus === "ok" ? "最近连通正常" : "最近测试失败",
-        }
-      : null;
 
   return (
-    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-canvas text-ink">
-      {/* Row 1: Compact Top Bar */}
-      <header className="surface-glass relative z-20 flex h-12 flex-none items-center justify-between gap-3 border-b border-line px-3.5 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Link
-            href="/"
-            className="inline-flex h-7 items-center gap-1.5 rounded-[8px] border border-line bg-paper px-2.5 text-[12px] font-semibold text-ink-soft shadow-xs transition-colors hover:border-line-strong hover:text-ink"
-          >
-            <Icon name="arrowLeft" size={13} />
-            <span>工作台</span>
-          </Link>
-          <span className="hidden h-3.5 w-px bg-line sm:inline-block" />
-          <div className="flex min-w-0 items-center gap-1.5 text-[12.5px]">
-            <span className="hidden text-muted sm:inline">系统配置</span>
-            <span className="hidden text-muted/50 sm:inline">/</span>
-            <strong className="truncate font-bold text-ink">大模型配置</strong>
-          </div>
-          <span className="hidden items-center gap-1.5 rounded-full border border-[var(--line-tint)] bg-surface-tint px-2 py-0.5 text-[11px] font-semibold text-emerald md:inline-flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
-            <span>
-              {enabledModels.length}/{models.length} 已启用
+    <div className="relative h-dvh w-full overflow-y-auto bg-canvas text-ink">
+      {/* Clean Sticky Top Navigation */}
+      <header className="surface-glass sticky top-0 z-30 border-b border-line">
+        <div className="mx-auto flex h-14 max-w-[1080px] items-center justify-between gap-4 px-5 sm:px-7 lg:px-9">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-paper px-3 text-[13px] font-semibold text-ink-soft shadow-xs transition-colors hover:border-line-strong hover:text-ink"
+            >
+              <Icon name="arrowLeft" size={14} />
+              <span>返回工作台</span>
+            </Link>
+            <span className="hidden h-4 w-px bg-line sm:inline-block" />
+            <span className="hidden truncate text-[13px] font-medium text-muted sm:inline">
+              智学伴 · 大模型配置中心
             </span>
-          </span>
-        </div>
+          </div>
 
-        <div className="flex items-center gap-2">
-          {/* Inline Segmented Routing Mode */}
+          <div className="flex items-center gap-2.5">
+            <ThemeToggle />
+            <button
+              type="button"
+              className="button primary compact"
+              onClick={() => openCreateDrawer()}
+            >
+              <Icon name="plus" size={15} />
+              <span>新增模型</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Centered Airy Content */}
+      <motion.main
+        className="page-content space-y-7"
+        variants={staggerContainer}
+        initial="hidden"
+        animate="show"
+      >
+        <PageHeader
+          eyebrow="系统配置 · Vercel AI SDK"
+          title="大模型与路由策略"
+          description="集中管理多厂商模型接入、主备回退链路与实时调用验证。所有 API Key 仅存储在服务端本地。"
+          actions={
+            <button
+              type="button"
+              className="button secondary compact"
+              onClick={() => setActiveTab("playground")}
+            >
+              <Icon name="code" size={15} />
+              <span>实时调试</span>
+            </button>
+          }
+        />
+
+        {/* Section 1: Routing Strategy Spotlight Card */}
+        <motion.section
+          className="hero-obsidian rounded-[var(--radius-xl)] p-6 sm:p-7"
+          variants={staggerItem}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <span className="section-kicker">Routing Policy</span>
+              <h2 className="mt-1 mb-0 text-[18px] font-bold tracking-[-0.02em] text-ink">
+                调用策略与回退链路
+              </h2>
+              <p className="mt-1 mb-0 text-[13px] text-muted">
+                决定伴学助手在回答问题、生成测评与复盘总结时的模型调度顺序。
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {savingRouting ? (
+                <span className="status-chip">
+                  <Icon name="refresh" size={13} className="animate-spin text-accent" />
+                  <span>正在同步策略…</span>
+                </span>
+              ) : (
+                <span className="status-chip complete">
+                  <span className="h-2 w-2 rounded-full bg-success" />
+                  <span>
+                    {enabledModels.length} / {models.length} 个模型已启用
+                  </span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 3 Spacious Mode Selection Cards */}
           <div
-            className="hidden items-center rounded-[9px] border border-line bg-surface-subtle p-0.5 md:inline-flex"
-            role="group"
+            className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-3"
+            role="radiogroup"
             aria-label="调用策略"
           >
             {ROUTING_MODE_OPTIONS.map((option) => {
@@ -629,674 +623,883 @@ export function ModelsConfigPage({
                 <button
                   key={option.id}
                   type="button"
-                  title={option.description}
-                  aria-pressed={selected}
+                  role="radio"
+                  aria-checked={selected}
                   disabled={savingRouting}
                   onClick={() => void updateRouting({ mode: option.id })}
-                  className={`h-6 rounded-[7px] px-2.5 text-[11.5px] font-semibold transition-all ${
+                  className={`group flex flex-col items-start rounded-[14px] border p-4 text-left transition-all ${
                     selected
-                      ? "bg-accent text-white shadow-xs"
-                      : "text-muted hover:text-ink"
+                      ? "border-[var(--line-tint)] bg-surface-tint shadow-xs"
+                      : "border-line bg-surface-subtle/70 hover:border-line-strong hover:bg-paper"
                   }`}
                 >
-                  {option.shortLabel}
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-[14px] font-bold text-ink">
+                      <span
+                        className={`grid h-7 w-7 place-items-center rounded-[8px] transition-colors ${
+                          selected
+                            ? "bg-accent text-white"
+                            : "border border-line bg-paper text-muted group-hover:text-ink"
+                        }`}
+                      >
+                        <Icon name={option.icon} size={14} />
+                      </span>
+                      {option.label}
+                    </span>
+                    <span
+                      className={`grid h-5 w-5 place-items-center rounded-full border transition-colors ${
+                        selected
+                          ? "border-accent bg-accent text-white"
+                          : "border-line-strong bg-paper text-transparent"
+                      }`}
+                    >
+                      <Icon name="check" size={12} />
+                    </span>
+                  </div>
+                  <p className="mt-2.5 mb-0 text-[12.5px] leading-[1.55] text-muted">
+                    {option.description}
+                  </p>
                 </button>
               );
             })}
           </div>
 
-          <ThemeToggle />
-
-          <button
-            type="button"
-            className="button primary !min-h-[30px] !rounded-[8px] !px-2.5 !text-[12px]"
-            onClick={() => startCreate()}
-          >
-            <Icon name="plus" size={14} />
-            <span>新增模型</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Row 2: Compact Routing Pipeline Strip */}
-      <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-subtle px-3.5 py-2 text-[12px] sm:px-5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Mobile mode selector */}
-          <select
-            aria-label="调用策略"
-            className={`${DENSE_SELECT_CLASS} md:hidden`}
-            value={settings.mode}
-            onChange={(e) =>
-              void updateRouting({ mode: e.target.value as LLMRoutingMode })
-            }
-          >
-            {ROUTING_MODE_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.shortLabel}
-              </option>
-            ))}
-          </select>
-
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-[0.04em] text-muted uppercase">
-            <Icon name="zap" size={12} className="text-emerald" />
-            <span>路由链路</span>
-          </span>
-
-          {settings.mode === "agent-only" ? (
-            <div className="flex items-center gap-2">
-              <span className="rounded-[6px] bg-forest px-2 py-0.5 text-[11.5px] font-semibold text-lime">
-                内置伴学智能体
-              </span>
-              <span className="text-[11.5px] text-muted">
-                离线模式 · 不发起外部大模型请求
-              </span>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {settings.mode === "agent-with-fallback" && (
-                <>
-                  <span className="rounded-[6px] border border-[var(--line-tint)] bg-surface-tint px-2 py-0.5 text-[11.5px] font-semibold text-emerald">
-                    内置智能体
+          {/* Routing Pipeline Controls */}
+          <div className="mt-6 border-t border-line pt-5">
+            {settings.mode === "agent-only" ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line bg-surface-subtle px-4 py-3.5">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-forest text-lime">
+                    <Icon name="lock" size={16} />
                   </span>
-                  <Icon name="arrowRight" size={12} className="text-muted-light" />
-                </>
-              )}
-
-              <label className="inline-flex items-center gap-1">
-                <span className="text-[11px] font-semibold text-muted">主</span>
-                <select
-                  aria-label="主调用模型"
-                  className={`${DENSE_SELECT_CLASS} max-w-[190px] sm:max-w-[220px]`}
-                  value={settings.activeModelId ?? ""}
-                  onChange={(e) =>
-                    void updateRouting({ activeModelId: e.target.value || null })
-                  }
-                >
-                  <option value="">未指定主模型</option>
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.modelId})
-                      {!m.enabled ? " · 停用" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <Icon name="arrowRight" size={12} className="text-muted-light" />
-
-              <label className="inline-flex items-center gap-1">
-                <span className="text-[11px] font-semibold text-muted">备</span>
-                <select
-                  aria-label="备用回退模型"
-                  className={`${DENSE_SELECT_CLASS} max-w-[180px] sm:max-w-[210px]`}
-                  value={settings.fallbackModelId ?? ""}
-                  onChange={(e) =>
-                    void updateRouting({ fallbackModelId: e.target.value || null })
-                  }
-                >
-                  <option value="">无备用（直退智能体）</option>
-                  {models
-                    .filter((m) => m.id !== settings.activeModelId)
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.modelId})
-                        {!m.enabled ? " · 停用" : ""}
-                      </option>
-                    ))}
-                </select>
-              </label>
-
-              {settings.mode === "llm-first" && (
-                <>
-                  <Icon name="arrowRight" size={12} className="text-muted-light" />
-                  <span className="rounded-[6px] border border-line bg-paper px-2 py-0.5 text-[11px] font-medium text-muted">
-                    智能体兜底
-                  </span>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="hidden items-center gap-2.5 text-[11.5px] text-muted lg:flex">
-          {savingRouting ? (
-            <span className="font-medium text-emerald">正在同步策略…</span>
-          ) : activeModel ? (
-            <>
-              <span className="font-mono text-[11px] text-ink-soft">
-                {PROVIDER_SHORT_LABEL[activeModel.provider]} · T={activeModel.temperature} ·{" "}
-                {activeModel.maxOutputTokens} tok
-              </span>
-              <button
-                type="button"
-                disabled={testingId === activeModel.id}
-                onClick={() => void handleTestModel(activeModel.id)}
-                className="inline-flex h-6 items-center gap-1 rounded-[6px] border border-line bg-paper px-2 text-[11px] font-semibold text-ink-soft transition-colors hover:border-line-strong hover:text-ink disabled:opacity-50"
-              >
-                <Icon
-                  name="refresh"
-                  size={11}
-                  className={testingId === activeModel.id ? "animate-spin" : undefined}
-                />
-                <span>{testingId === activeModel.id ? "测试中" : "测主模型"}</span>
-              </button>
-            </>
-          ) : (
-            <span>Vercel AI SDK 多厂商路由</span>
-          )}
-        </div>
-      </div>
-
-      {/* Row 3: Split-Pane Workbench */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[310px_1fr] lg:overflow-hidden xl:grid-cols-[340px_1fr]">
-        {/* Left Rail: Dense Model Inventory + Quick Presets */}
-        <aside className="flex flex-col border-b border-line bg-sidebar/60 lg:min-h-0 lg:border-r lg:border-b-0">
-          {/* Search & Count */}
-          <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
-            <div className="relative flex-1">
-              <Icon
-                name="search"
-                size={13}
-                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-light"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="筛选名称、模型 ID、提供方…"
-                className="h-7 w-full rounded-[7px] border border-line bg-paper pr-2 pl-7 text-[12px] text-ink placeholder:text-muted-light focus:border-emerald focus:outline-none"
-              />
-            </div>
-            <span className="shrink-0 font-mono text-[11px] font-semibold text-muted tabular-nums">
-              {filteredModels.length}/{models.length}
-            </span>
-          </div>
-
-          {/* Model Rows */}
-          <div className="max-h-[260px] flex-1 divide-y divide-line overflow-y-auto lg:min-h-0 lg:max-h-none">
-            {isCreating && (
-              <div className="flex items-center justify-between gap-2 bg-surface-tint px-3 py-2.5 shadow-[inset_2.5px_0_0_var(--emerald)]">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald" />
-                    <span className="truncate text-[12.5px] font-bold text-ink">
-                      {form.name.trim() || "新建模型配置"}
-                    </span>
+                  <div>
+                    <div className="text-[14px] font-semibold text-ink">
+                      当前处于纯内置智能体模式
+                    </div>
+                    <p className="mt-0.5 mb-0 text-[12.5px] text-muted">
+                      所有伴学对话与测评均由本地内置智能体处理，不会消耗外部 API 额度。
+                    </p>
                   </div>
-                  <p className="mt-0.5 mb-0 truncate font-mono text-[11px] text-emerald">
-                    {form.modelId.trim() || "待填写模型 ID"}
-                  </p>
                 </div>
-                <span className="shrink-0 rounded-[5px] bg-forest px-1.5 py-0.5 text-[10px] font-bold text-lime">
-                  新建
-                </span>
-              </div>
-            )}
-
-            {loading ? (
-              <div className="flex flex-col gap-2 p-3">
-                <div className="skeleton-shimmer h-12 rounded-[8px]" />
-                <div className="skeleton-shimmer h-12 rounded-[8px]" />
-              </div>
-            ) : filteredModels.length === 0 ? (
-              <div className="px-4 py-8 text-center">
-                <p className="m-0 text-[12.5px] font-semibold text-ink">
-                  {models.length === 0 ? "暂无已配置模型" : "没有匹配的模型"}
-                </p>
-                <p className="mt-1 mb-0 text-[11.5px] text-muted">
-                  {models.length === 0
-                    ? "从下方选择预设或直接在右侧新建配置"
-                    : "尝试清空筛选关键词"}
-                </p>
               </div>
             ) : (
-              filteredModels.map((model) => {
-                const isSelected = !isCreating && selectedId === model.id;
-                const isActive = settings.activeModelId === model.id;
-                const isFallback = settings.fallbackModelId === model.id;
-
-                const statusDotClass = !model.enabled
-                  ? "bg-muted-light/50"
-                  : model.lastTestStatus === "ok"
-                    ? "bg-emerald"
-                    : model.lastTestStatus === "error"
-                      ? "bg-red"
-                      : "bg-amber";
-
-                return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    onClick={() => selectModel(model)}
-                    className={`flex w-full flex-col gap-1 px-3 py-2.5 text-left transition-colors ${
-                      isSelected
-                        ? "bg-paper shadow-[inset_2.5px_0_0_var(--emerald)]"
-                        : "hover:bg-surface-hover/70"
-                    }`}
-                  >
-                    <div className="flex w-full items-center justify-between gap-1.5">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass}`}
-                          title={
-                            !model.enabled
-                              ? "已停用"
-                              : model.lastTestStatus === "ok"
-                                ? "最近测试通过"
-                                : model.lastTestStatus === "error"
-                                  ? "最近测试失败"
-                                  : "未测试"
-                          }
-                        />
-                        <span
-                          className={`truncate text-[12.5px] font-semibold ${
-                            model.enabled ? "text-ink" : "text-muted"
-                          }`}
-                        >
-                          {model.name}
-                        </span>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1">
-                        {isActive && (
-                          <span className="rounded-[4px] bg-forest px-1.5 py-[1px] text-[10px] font-bold text-lime">
-                            主
-                          </span>
-                        )}
-                        {isFallback && (
-                          <span className="rounded-[4px] bg-[var(--amber-bg)] px-1.5 py-[1px] text-[10px] font-bold text-amber">
-                            备
-                          </span>
-                        )}
-                        {!model.enabled && (
-                          <span className="rounded-[4px] bg-surface-hover px-1.5 py-[1px] text-[10px] font-medium text-muted">
-                            停用
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex w-full items-center justify-between gap-2 text-[11px] text-muted">
-                      <span className="truncate font-mono text-ink-soft/85">
-                        {model.modelId}
-                      </span>
-                      <span className="inline-flex shrink-0 items-center gap-1.5">
-                        <span>{PROVIDER_SHORT_LABEL[model.provider]}</span>
-                        <Icon
-                          name="key"
-                          size={11}
-                          className={model.hasApiKey ? "text-emerald" : "text-muted-light/60"}
-                        />
-                        {model.lastTestStatus === "ok" && model.lastTestLatencyMs ? (
-                          <span className="font-mono text-[10.5px] text-emerald tabular-nums">
-                            {model.lastTestLatencyMs}ms
-                          </span>
-                        ) : null}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-
-          {/* Compact Quick Presets Dock */}
-          <div className="flex-none border-t border-line bg-paper/75 px-3 py-2.5">
-            <button
-              type="button"
-              onClick={() => setPresetsExpanded((v) => !v)}
-              className="flex w-full items-center justify-between text-[11px] font-semibold tracking-[0.04em] text-muted uppercase hover:text-ink"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Icon name="sparkles" size={12} className="text-emerald" />
-                <span>快速预设 ({LLM_PRESETS.length})</span>
-              </span>
-              <Icon
-                name={presetsExpanded ? "chevronDown" : "chevronRight"}
-                size={13}
-              />
-            </button>
-
-            {presetsExpanded && (
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                {LLM_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    title={preset.description}
-                    onClick={() => startCreate(preset)}
-                    className="group flex flex-col rounded-[8px] border border-line bg-surface-subtle px-2 py-1.5 text-left transition-colors hover:border-[var(--line-tint)] hover:bg-surface-tint"
-                  >
-                    <div className="flex w-full items-center justify-between gap-1">
-                      <span className="truncate text-[11.5px] font-semibold text-ink">
-                        {preset.label}
-                      </span>
-                      <Icon
-                        name="plus"
-                        size={11}
-                        className="shrink-0 text-muted-light group-hover:text-emerald"
-                      />
-                    </div>
-                    <span className="mt-0.5 truncate font-mono text-[10px] text-muted">
-                      {preset.modelId}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </aside>
-
-        {/* Right Pane: Inline Inspector / Editor + Docked Verification Console */}
-        <main className="flex min-w-0 flex-col bg-paper lg:min-h-0">
-          {/* Inspector Header */}
-          <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5 sm:px-5">
-            <div className="flex min-w-0 items-center gap-2">
-              {isCreating ? (
-                <>
-                  <span className="rounded-[6px] bg-forest px-2 py-0.5 text-[11px] font-bold text-lime">
-                    新建模型
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_1fr_auto] md:items-end">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[12.5px] font-semibold text-ink-soft">
+                    {settings.mode === "agent-with-fallback"
+                      ? "优先切换的大模型（主模型）"
+                      : "主调用模型"}
                   </span>
-                  <h1 className="m-0 truncate text-[14.5px] font-bold text-ink">
-                    {form.name.trim() || "自定义大模型配置"}
-                  </h1>
-                  {activePresetLabel && (
-                    <span className="hidden rounded-[5px] border border-[var(--line-tint)] bg-surface-tint px-1.5 py-0.5 text-[11px] font-medium text-emerald sm:inline">
-                      预设 · {activePresetLabel}
-                    </span>
-                  )}
-                </>
-              ) : selectedModel ? (
-                <>
-                  <h1 className="m-0 truncate text-[14.5px] font-bold text-ink">
-                    {selectedModel.name}
-                  </h1>
-                  <span className="hidden rounded-[5px] border border-line bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-muted sm:inline">
-                    {providerMeta.sdkPackage}
-                  </span>
-                  {isSelectedActive && (
-                    <span className="rounded-[5px] bg-forest px-1.5 py-0.5 text-[10.5px] font-bold text-lime">
-                      当前主模型
-                    </span>
-                  )}
-                  {isSelectedFallback && (
-                    <span className="rounded-[5px] bg-[var(--amber-bg)] px-1.5 py-0.5 text-[10.5px] font-bold text-amber">
-                      备用模型
-                    </span>
-                  )}
-                  {dirty && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber">
-                      <span className="h-1.5 w-1.5 rounded-full bg-amber" />
-                      未保存
-                    </span>
-                  )}
-                </>
-              ) : (
-                <h1 className="m-0 text-[14.5px] font-bold text-ink">模型配置</h1>
-              )}
-            </div>
-
-            {/* Action Cluster */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {isCreating ? (
-                models.length > 0 && (
-                  <button
-                    type="button"
-                    className="button ghost !min-h-[28px] !px-2.5 !text-[12px]"
-                    onClick={cancelCreate}
-                  >
-                    取消新建
-                  </button>
-                )
-              ) : selectedModel ? (
-                <>
-                  {!isSelectedActive && (
-                    <button
-                      type="button"
-                      className="button secondary !min-h-[28px] !rounded-[7px] !px-2.5 !text-[11.5px]"
-                      onClick={() =>
-                        void updateRouting({ activeModelId: selectedModel.id })
-                      }
-                    >
-                      设为主模型
-                    </button>
-                  )}
-                  {!isSelectedActive && !isSelectedFallback && (
-                    <button
-                      type="button"
-                      className="button ghost !min-h-[28px] !rounded-[7px] !px-2 !text-[11.5px]"
-                      onClick={() =>
-                        void updateRouting({ fallbackModelId: selectedModel.id })
-                      }
-                    >
-                      设为备用
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="button ghost !min-h-[28px] !rounded-[7px] !px-2 !text-[11.5px]"
-                    onClick={() => void handleToggleEnabled(selectedModel)}
-                  >
-                    {selectedModel.enabled ? "停用" : "启用"}
-                  </button>
-                  <button
-                    type="button"
-                    className="button secondary !min-h-[28px] !rounded-[7px] !px-2.5 !text-[11.5px]"
-                    disabled={isSelectedTesting}
-                    onClick={() => void handleTestModel(selectedModel.id)}
-                  >
-                    <Icon
-                      name="refresh"
-                      size={12}
-                      className={isSelectedTesting ? "animate-spin" : undefined}
-                    />
-                    <span>{isSelectedTesting ? "测试中" : "测连通"}</span>
-                  </button>
-
-                  {confirmDeleteId === selectedModel.id ? (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        className="button secondary !min-h-[28px] !rounded-[7px] !px-2 !text-[11.5px]"
-                        onClick={() => setConfirmDeleteId(null)}
-                      >
-                        取消
-                      </button>
-                      <button
-                        type="button"
-                        className="button danger !min-h-[28px] !rounded-[7px] !px-2.5 !text-[11.5px]"
-                        onClick={() => void handleDeleteModel(selectedModel)}
-                      >
-                        确认删除
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="tiny-icon-button !h-7 !w-7 !rounded-[7px] hover:!border-[var(--red-border)] hover:!bg-[var(--red-bg)] hover:!text-red"
-                      title="删除模型配置"
-                      aria-label={`删除 ${selectedModel.name}`}
-                      onClick={() => setConfirmDeleteId(selectedModel.id)}
-                    >
-                      <Icon name="trash" size={13} />
-                    </button>
-                  )}
-                </>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Inline Telemetry Strip (when test info exists) */}
-          {activeTelemetry && (
-            <div
-              className={`flex flex-none items-center justify-between gap-3 border-b px-4 py-1.5 text-[11.5px] sm:px-5 ${
-                activeTelemetry.ok
-                  ? "border-[var(--line-tint)] bg-surface-tint text-emerald"
-                  : "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-1.5">
-                <Icon
-                  name={activeTelemetry.ok ? "checkCircle" : "alert"}
-                  size={13}
-                  className="shrink-0"
-                />
-                <strong className="shrink-0 font-semibold">{activeTelemetry.label}</strong>
-                {activeTelemetry.message && (
-                  <span className="truncate opacity-90">· {activeTelemetry.message}</span>
-                )}
-              </div>
-              <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums">
-                {activeTelemetry.latencyMs}ms
-              </span>
-            </div>
-          )}
-
-          {/* Dense Configuration Form */}
-          <form
-            className="flex flex-1 flex-col lg:min-h-0"
-            onSubmit={handleSaveModel}
-          >
-            <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-              <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-2">
-                {/* Provider */}
-                <label className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-semibold text-ink-soft">
-                      提供方（Provider）
-                    </span>
-                    <span className="font-mono text-[10.5px] text-muted-light">
-                      {providerMeta.sdkPackage}
-                    </span>
-                  </div>
                   <select
-                    className={DENSE_INPUT_CLASS}
-                    value={form.provider}
-                    onChange={(e) => {
-                      const nextProvider = e.target.value as LLMProviderType;
-                      const nextMeta = LLM_PROVIDER_META[nextProvider];
-                      setForm((prev) => ({
-                        ...prev,
-                        provider: nextProvider,
-                        baseURL:
-                          nextProvider === "openai-compatible" && !prev.baseURL
-                            ? (nextMeta.defaultBaseURL ?? "")
-                            : prev.baseURL,
-                      }));
-                    }}
+                    aria-label="主调用模型"
+                    className="field-input"
+                    value={settings.activeModelId ?? ""}
+                    onChange={(e) =>
+                      void updateRouting({ activeModelId: e.target.value || null })
+                    }
                   >
-                    {(Object.keys(LLM_PROVIDER_META) as LLMProviderType[]).map((key) => (
-                      <option key={key} value={key}>
-                        {LLM_PROVIDER_META[key].label}
+                    <option value="">未指定主模型</option>
+                    {models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} · {m.modelId}
+                        {!m.enabled ? "（已停用）" : ""}
                       </option>
                     ))}
                   </select>
                 </label>
 
-                {/* Name */}
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11.5px] font-semibold text-ink-soft">
-                    配置名称
-                  </span>
-                  <input
-                    required
-                    className={DENSE_INPUT_CLASS}
-                    value={form.name}
-                    onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                    placeholder="如 DeepSeek 辅导模型"
-                  />
-                </label>
+                <div className="hidden h-[38px] items-center justify-center text-muted-light md:flex">
+                  <Icon name="arrowRight" size={16} />
+                </div>
 
-                {/* Model ID */}
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11.5px] font-semibold text-ink-soft">
-                    模型 ID（Model ID）
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[12.5px] font-semibold text-ink-soft">
+                    备用回退模型
                   </span>
-                  <input
-                    required
-                    className={`${DENSE_INPUT_CLASS} font-mono`}
-                    value={form.modelId}
+                  <select
+                    aria-label="备用回退模型"
+                    className="field-input"
+                    value={settings.fallbackModelId ?? ""}
                     onChange={(e) =>
-                      setForm((prev) => ({ ...prev, modelId: e.target.value }))
+                      void updateRouting({ fallbackModelId: e.target.value || null })
                     }
-                    placeholder={providerMeta.modelPlaceholder}
-                  />
+                  >
+                    <option value="">无备用（异常时直退内置智能体）</option>
+                    {models
+                      .filter((m) => m.id !== settings.activeModelId)
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} · {m.modelId}
+                          {!m.enabled ? "（已停用）" : ""}
+                        </option>
+                      ))}
+                  </select>
                 </label>
 
-                {/* API Key */}
-                <label className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-semibold text-ink-soft">
-                      API Key
-                    </span>
-                    <div className="flex items-center gap-2 text-[10.5px]">
-                      {selectedModel?.hasApiKey && !form.clearApiKey && (
-                        <span className="font-mono text-emerald">
-                          已存 {selectedModel.apiKeyPreview}
-                        </span>
-                      )}
-                      {form.hasExistingKey && !form.clearApiKey && (
-                        <button
-                          type="button"
-                          className="border-0 bg-transparent p-0 font-medium text-red hover:underline"
-                          onClick={() =>
-                            setForm((prev) => ({
-                              ...prev,
-                              clearApiKey: true,
-                              apiKey: "",
-                            }))
-                          }
-                        >
-                          清除
-                        </button>
-                      )}
-                      {form.clearApiKey && (
-                        <span className="font-medium text-amber">保存后清除密钥</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="relative flex items-center">
-                    <input
-                      type={showKey ? "text" : "password"}
-                      className={`${DENSE_INPUT_CLASS} pr-8 font-mono`}
-                      value={form.apiKey}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          apiKey: e.target.value,
-                          clearApiKey: false,
-                        }))
-                      }
-                      placeholder={
-                        form.hasExistingKey && !form.clearApiKey
-                          ? "留空保持原密钥不变"
-                          : `留空读取 ${providerMeta.envVar}`
-                      }
-                      autoComplete="off"
-                    />
+                <div className="flex items-center gap-2">
+                  {activeModel ? (
                     <button
                       type="button"
-                      className="absolute right-1.5 grid h-6 w-6 place-items-center rounded-[6px] border-0 bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
-                      onClick={() => setShowKey((s) => !s)}
-                      aria-label={showKey ? "隐藏密钥" : "显示密钥"}
+                      className="button secondary w-full md:w-auto"
+                      disabled={testingId === activeModel.id}
+                      onClick={() => void handleTestModel(activeModel.id)}
                     >
-                      <Icon name={showKey ? "eyeOff" : "eye"} size={13} />
+                      <Icon
+                        name="refresh"
+                        size={14}
+                        className={testingId === activeModel.id ? "animate-spin" : undefined}
+                      />
+                      <span>
+                        {testingId === activeModel.id ? "测试中…" : "测主模型连通"}
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="inline-flex h-[38px] items-center rounded-[10px] border border-line bg-surface-subtle px-3 text-[12.5px] text-muted">
+                      内置智能体兜底
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </motion.section>
+
+        {/* Section 2: Breathable Navigation Tabs */}
+        <motion.section className="space-y-5" variants={staggerItem}>
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-3">
+            <div className="inline-flex items-center gap-1.5 rounded-[12px] border border-line bg-surface-subtle p-1">
+              {(
+                [
+                  { id: "models", label: "已配置模型", count: models.length, icon: "cpu" },
+                  {
+                    id: "presets",
+                    label: "厂商快速预设",
+                    count: LLM_PRESETS.length,
+                    icon: "sparkles",
+                  },
+                  { id: "playground", label: "实时调用验证", count: null, icon: "code" },
+                ] as const
+              ).map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`inline-flex h-9 items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-semibold transition-all ${
+                      active
+                        ? "bg-paper text-ink shadow-xs"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    <Icon
+                      name={tab.icon}
+                      size={14}
+                      className={active ? "text-accent" : undefined}
+                    />
+                    <span>{tab.label}</span>
+                    {tab.count !== null && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                          active
+                            ? "bg-surface-tint text-accent"
+                            : "bg-surface-hover text-muted"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeTab === "models" && models.length > 0 && (
+              <div className="relative w-full sm:w-[280px]">
+                <Icon
+                  name="search"
+                  size={15}
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-light"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="搜索名称、模型 ID 或厂商…"
+                  className="field-input !pl-9"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Tab Panel 1: Configured Models Grid */}
+          {activeTab === "models" && (
+            <div>
+              {loading ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="skeleton-shimmer h-[210px] rounded-[18px]" />
+                  <div className="skeleton-shimmer h-[210px] rounded-[18px]" />
+                </div>
+              ) : filteredModels.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-[20px] border border-dashed border-line-strong bg-surface-subtle/50 px-6 py-14 text-center">
+                  <span className="grid h-12 w-12 place-items-center rounded-[14px] border border-[var(--line-tint)] bg-surface-tint text-accent">
+                    <Icon name="cpu" size={22} />
+                  </span>
+                  <h3 className="mt-4 mb-1 text-[16px] font-bold text-ink">
+                    {models.length === 0 ? "还没有配置任何大模型" : "没有找到匹配的模型"}
+                  </h3>
+                  <p className="m-0 max-w-[420px] text-[13.5px] text-muted">
+                    {models.length === 0
+                      ? "你可以手动新建配置，或直接从常用厂商预设一键开始。"
+                      : "试试更换关键词，或清空搜索框查看全部模型。"}
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                    {models.length === 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          className="button primary"
+                          onClick={() => openCreateDrawer()}
+                        >
+                          <Icon name="plus" size={15} />
+                          <span>新建模型配置</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="button secondary"
+                          onClick={() => setActiveTab("presets")}
+                        >
+                          <Icon name="sparkles" size={15} />
+                          <span>浏览厂商预设</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => setSearchQuery("")}
+                      >
+                        清空搜索条件
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {filteredModels.map((model) => {
+                    const isActive = settings.activeModelId === model.id;
+                    const isFallback = settings.fallbackModelId === model.id;
+                    const isTesting = testingId === model.id;
+
+                    const statusConfig = !model.enabled
+                      ? {
+                          dot: "bg-muted-light/60",
+                          label: "已停用",
+                          textClass: "text-muted",
+                        }
+                      : model.lastTestStatus === "ok"
+                        ? {
+                            dot: "bg-success",
+                            label: model.lastTestLatencyMs
+                              ? `连通正常 · ${model.lastTestLatencyMs}ms`
+                              : "连通正常",
+                            textClass: "text-success",
+                          }
+                        : model.lastTestStatus === "error"
+                          ? {
+                              dot: "bg-red",
+                              label: "最近测试失败",
+                              textClass: "text-red",
+                            }
+                          : {
+                              dot: "bg-[#ffd000]",
+                              label: "尚未测试",
+                              textClass: "text-muted",
+                            };
+
+                    return (
+                      <article
+                        key={model.id}
+                        className={`flex flex-col justify-between rounded-[18px] border bg-paper p-5 shadow-xs transition-all hover:shadow-sm ${
+                          isActive
+                            ? "border-[var(--line-tint)] ring-1 ring-accent/15"
+                            : "border-line hover:border-line-strong"
+                        } ${!model.enabled ? "opacity-75" : ""}`}
+                      >
+                        <div>
+                          {/* Card Top Row */}
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="m-0 truncate text-[16px] font-bold text-ink">
+                                  {model.name}
+                                </h3>
+                                {isActive && (
+                                  <span className="rounded-full bg-forest px-2.5 py-0.5 text-[11px] font-bold text-lime">
+                                    主模型
+                                  </span>
+                                )}
+                                {isFallback && (
+                                  <span className="rounded-full border border-[var(--amber-border)] bg-[var(--amber-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-amber">
+                                    备用
+                                  </span>
+                                )}
+                                {!model.enabled && (
+                                  <span className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-muted">
+                                    已停用
+                                  </span>
+                                )}
+                              </div>
+
+                              <p className="mt-1.5 mb-0 truncate font-mono text-[12.5px] text-ink-soft">
+                                {model.modelId}
+                              </p>
+                            </div>
+
+                            <span className="shrink-0 rounded-[8px] border border-line bg-surface-subtle px-2.5 py-1 text-[11.5px] font-semibold text-muted">
+                              {PROVIDER_SHORT_LABEL[model.provider]}
+                            </span>
+                          </div>
+
+                          {/* Card Metadata Pills */}
+                          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-muted">
+                            <span className={`inline-flex items-center gap-1.5 font-medium ${statusConfig.textClass}`}>
+                              <span className={`h-2 w-2 rounded-full ${statusConfig.dot}`} />
+                              {statusConfig.label}
+                            </span>
+
+                            <span className="inline-flex items-center gap-1.5">
+                              <Icon
+                                name="key"
+                                size={13}
+                                className={
+                                  model.hasApiKey ? "text-accent" : "text-muted-light"
+                                }
+                              />
+                              <span>
+                                {model.hasApiKey
+                                  ? `已存 ${model.apiKeyPreview}`
+                                  : "使用环境变量 / 无需密钥"}
+                              </span>
+                            </span>
+
+                            <span className="font-mono text-[12px] text-muted-light">
+                              T={model.temperature.toFixed(1)} · {model.maxOutputTokens} tok
+                            </span>
+                          </div>
+
+                          {/* Error Message Banner if last test failed */}
+                          {model.lastTestStatus === "error" && model.lastTestMessage && (
+                            <div className="mt-3.5 flex items-start gap-2 rounded-[10px] border border-[var(--red-border)] bg-[var(--red-bg)] px-3 py-2 text-[12px] leading-[1.5] text-red">
+                              <Icon name="alert" size={14} className="mt-0.5 shrink-0" />
+                              <span className="line-clamp-2">{model.lastTestMessage}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Card Footer Actions */}
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              className="button secondary compact"
+                              onClick={() => openEditDrawer(model)}
+                            >
+                              <Icon name="pencil" size={13} />
+                              <span>编辑</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="button ghost compact"
+                              disabled={isTesting}
+                              onClick={() => void handleTestModel(model.id)}
+                            >
+                              <Icon
+                                name="refresh"
+                                size={13}
+                                className={isTesting ? "animate-spin" : undefined}
+                              />
+                              <span>{isTesting ? "测试中" : "测连通"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="button ghost compact"
+                              onClick={() => openPlaygroundFor(model.id)}
+                            >
+                              <Icon name="code" size={13} />
+                              <span>调试</span>
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {!isActive && (
+                              <button
+                                type="button"
+                                className="button ghost compact !text-accent hover:!bg-surface-tint"
+                                onClick={() =>
+                                  void updateRouting({ activeModelId: model.id })
+                                }
+                              >
+                                设为主模型
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="button ghost compact"
+                              onClick={() => void handleToggleEnabled(model)}
+                            >
+                              {model.enabled ? "停用" : "启用"}
+                            </button>
+
+                            {confirmDeleteId === model.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  className="button ghost compact !px-2"
+                                  onClick={() => setConfirmDeleteId(null)}
+                                >
+                                  取消
+                                </button>
+                                <button
+                                  type="button"
+                                  className="button danger compact !px-2.5"
+                                  onClick={() => void handleDeleteModel(model)}
+                                >
+                                  确认
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="delete-task-btn"
+                                title="删除模型配置"
+                                aria-label={`删除 ${model.name}`}
+                                onClick={() => setConfirmDeleteId(model.id)}
+                              >
+                                <Icon name="trash" size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+
+                  {/* Inviting Add New Card */}
+                  {!searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => openCreateDrawer()}
+                      className="flex min-h-[180px] flex-col items-center justify-center gap-2 rounded-[18px] border border-dashed border-line-strong bg-surface-subtle/40 p-6 text-center transition-all hover:border-accent hover:bg-surface-tint/50"
+                    >
+                      <span className="grid h-10 w-10 place-items-center rounded-[12px] border border-line bg-paper text-accent shadow-xs">
+                        <Icon name="plus" size={18} />
+                      </span>
+                      <span className="text-[14px] font-bold text-ink">
+                        新增自定义模型
+                      </span>
+                      <span className="text-[12.5px] text-muted">
+                        接入 OpenAI、DeepSeek、Claude、Gemini 或本地 Ollama
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Tab Panel 2: Quick Presets Gallery */}
+          {activeTab === "presets" && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {LLM_PRESETS.map((preset) => (
+                <article
+                  key={preset.id}
+                  className="flex flex-col justify-between rounded-[18px] border border-line bg-paper p-5 shadow-xs transition-all hover:border-[var(--line-tint)] hover:shadow-sm"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="m-0 text-[15.5px] font-bold text-ink">
+                        {preset.label}
+                      </h3>
+                      <span className="shrink-0 rounded-full border border-[var(--line-tint)] bg-surface-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                        {preset.badge}
+                      </span>
+                    </div>
+
+                    <p className="mt-2 mb-0 font-mono text-[12px] text-ink-soft">
+                      {preset.modelId}
+                    </p>
+
+                    <p className="mt-2.5 mb-0 text-[13px] leading-[1.6] text-muted">
+                      {preset.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-line pt-3.5">
+                    <span className="truncate font-mono text-[11.5px] text-muted-light">
+                      {preset.envHint}
+                    </span>
+                    <button
+                      type="button"
+                      className="button secondary compact shrink-0"
+                      onClick={() => openCreateDrawer(preset)}
+                    >
+                      <Icon name="plus" size={13} />
+                      <span>使用预设</span>
                     </button>
                   </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {/* Tab Panel 3: Dedicated Live Verification Playground */}
+          {activeTab === "playground" && (
+            <div className="rounded-[20px] border border-line bg-paper p-6 shadow-xs sm:p-7">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+                <div>
+                  <h3 className="m-0 text-[16px] font-bold text-ink">实时调用验证</h3>
+                  <p className="mt-1 mb-0 text-[13px] text-muted">
+                    直接通过 Vercel AI SDK 向已保存的模型发送一次测试请求，验证密钥、端点与响应延迟。
+                  </p>
+                </div>
+                {playgroundOutput && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[12px] font-semibold ${
+                      playgroundOutput.ok
+                        ? "border-[var(--success-border)] bg-[var(--success-bg)] text-success"
+                        : "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
+                    }`}
+                  >
+                    <Icon
+                      name={playgroundOutput.ok ? "checkCircle" : "alert"}
+                      size={14}
+                    />
+                    {playgroundOutput.ok ? "响应成功" : "调用失败"} ·{" "}
+                    {playgroundOutput.latencyMs}ms
+                  </span>
+                )}
+              </div>
+
+              <form onSubmit={handlePlaygroundRun} className="mt-5 space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,320px)_1fr]">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[12.5px] font-semibold text-ink-soft">
+                      选择测试模型
+                    </span>
+                    <select
+                      aria-label="选择测试模型"
+                      className="field-input"
+                      value={playgroundModelId}
+                      onChange={(e) => setPlaygroundModelId(e.target.value)}
+                      disabled={models.length === 0}
+                    >
+                      {models.length === 0 ? (
+                        <option value="">请先新增模型配置</option>
+                      ) : (
+                        models.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.modelId})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </label>
+                </div>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[12.5px] font-semibold text-ink-soft">
+                    测试提示词
+                  </span>
+                  <textarea
+                    rows={3}
+                    className="field-input resize-y !py-2.5 leading-[1.6]"
+                    value={playgroundPrompt}
+                    onChange={(e) => setPlaygroundPrompt(e.target.value)}
+                    placeholder="输入一段问题或指令，测试模型的实际返回效果…"
+                  />
                 </label>
 
-                {/* Base URL + Sampling Parameters in a compact 12-col row */}
-                <div className="grid grid-cols-1 gap-3 md:col-span-2 md:grid-cols-12">
-                  <label className="flex flex-col gap-1 md:col-span-6">
-                    <span className="text-[11.5px] font-semibold text-ink-soft">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-[12px] text-muted">
+                    提示：此处测试使用已保存的模型配置。
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {playgroundOutput && (
+                      <button
+                        type="button"
+                        className="button ghost compact"
+                        onClick={() => setPlaygroundOutput(null)}
+                      >
+                        清空结果
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      className="button primary"
+                      disabled={
+                        !playgroundModelId || !playgroundPrompt.trim() || playgroundRunning
+                      }
+                    >
+                      <Icon
+                        name={playgroundRunning ? "refresh" : "send"}
+                        size={14}
+                        className={playgroundRunning ? "animate-spin" : undefined}
+                      />
+                      <span>{playgroundRunning ? "正在调用…" : "发送测试请求"}</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {playgroundOutput && (
+                <div
+                  className={`mt-6 rounded-[14px] border p-4 text-[13.5px] leading-[1.7] whitespace-pre-wrap ${
+                    playgroundOutput.ok
+                      ? "border-[var(--line-tint)] bg-surface-tint/60 text-ink"
+                      : "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
+                  }`}
+                >
+                  {playgroundOutput.text}
+                </div>
+              )}
+            </div>
+          )}
+        </motion.section>
+      </motion.main>
+
+      {/* Spacious Slide-Over Editor Drawer */}
+      <AnimatePresence>
+        {drawerOpen && (
+          <motion.div
+            className="fixed inset-0 z-[60] flex justify-end bg-[var(--backdrop)] backdrop-blur-[6px]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setDrawerOpen(false)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={isCreating ? "新建模型配置" : `编辑 ${editingModel?.name ?? "模型配置"}`}
+              className="flex h-full w-full max-w-[560px] flex-col border-l border-line-strong bg-paper text-ink shadow-md"
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ duration: 0.28, ease: EASE_EDITORIAL }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Drawer Header */}
+              <div className="flex flex-none items-center justify-between gap-3 border-b border-line px-6 py-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="m-0 truncate text-[17px] font-bold text-ink">
+                      {isCreating ? "新建模型配置" : "编辑模型配置"}
+                    </h2>
+                    {activePresetLabel ? (
+                      <span className="rounded-full border border-[var(--line-tint)] bg-surface-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                        预设 · {activePresetLabel}
+                      </span>
+                    ) : (
+                      <span className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 font-mono text-[11px] text-muted">
+                        {providerMeta.sdkPackage}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 mb-0 text-[12.5px] text-muted">
+                    密钥仅保存在服务端本地 `.data/llm-configs.json`，不会下发至浏览器。
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  className="tiny-icon-button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="关闭配置面板"
+                >
+                  <Icon name="x" size={16} />
+                </button>
+              </div>
+
+              {/* Drawer Form Body */}
+              <form
+                id="model-editor-form"
+                onSubmit={handleSaveModel}
+                className="flex-1 space-y-6 overflow-y-auto px-6 py-6"
+              >
+                {/* Draft Test Result Banner */}
+                {draftTestResult && (
+                  <div
+                    className={`flex items-start justify-between gap-3 rounded-[12px] border px-4 py-3 text-[13px] ${
+                      draftTestResult.ok
+                        ? "border-[var(--success-border)] bg-[var(--success-bg)] text-success"
+                        : "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-start gap-2">
+                      <Icon
+                        name={draftTestResult.ok ? "checkCircle" : "alert"}
+                        size={16}
+                        className="mt-0.5 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <strong className="font-semibold">
+                          {draftTestResult.ok ? "草稿连通通过" : "草稿测试失败"}
+                        </strong>
+                        {draftTestResult.message && (
+                          <p className="mt-0.5 mb-0 break-words opacity-90">
+                            {draftTestResult.message}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums">
+                      {draftTestResult.latencyMs}ms
+                    </span>
+                  </div>
+                )}
+
+                {/* Group 1: Basic Info */}
+                <fieldset className="m-0 space-y-4 border-0 p-0">
+                  <legend className="section-kicker mb-1">基础信息</legend>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-[12.5px] font-semibold text-ink-soft">
+                        提供方（Provider）
+                      </span>
+                      <select
+                        className="field-input"
+                        value={form.provider}
+                        onChange={(e) => {
+                          const nextProvider = e.target.value as LLMProviderType;
+                          const nextMeta = LLM_PROVIDER_META[nextProvider];
+                          setForm((prev) => ({
+                            ...prev,
+                            provider: nextProvider,
+                            baseURL:
+                              nextProvider === "openai-compatible" && !prev.baseURL
+                                ? (nextMeta.defaultBaseURL ?? "")
+                                : prev.baseURL,
+                          }));
+                        }}
+                      >
+                        {(Object.keys(LLM_PROVIDER_META) as LLMProviderType[]).map((key) => (
+                          <option key={key} value={key}>
+                            {LLM_PROVIDER_META[key].label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-[12.5px] font-semibold text-ink-soft">
+                        配置名称
+                      </span>
+                      <input
+                        required
+                        className="field-input"
+                        value={form.name}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, name: e.target.value }))
+                        }
+                        placeholder="如 DeepSeek 辅导模型"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[12.5px] font-semibold text-ink-soft">
+                      模型 ID（Model ID）
+                    </span>
+                    <input
+                      required
+                      className="field-input font-mono"
+                      value={form.modelId}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, modelId: e.target.value }))
+                      }
+                      placeholder={providerMeta.modelPlaceholder}
+                    />
+                  </label>
+                </fieldset>
+
+                {/* Group 2: Endpoint & Auth */}
+                <fieldset className="m-0 space-y-4 border-0 border-t border-line pt-5 p-0">
+                  <legend className="section-kicker mb-1">接口与认证</legend>
+
+                  <label className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-ink-soft">
+                        API Key
+                      </span>
+                      <div className="flex items-center gap-2 text-[12px]">
+                        {editingModel?.hasApiKey && !form.clearApiKey && (
+                          <span className="font-mono text-accent">
+                            已存 {editingModel.apiKeyPreview}
+                          </span>
+                        )}
+                        {form.hasExistingKey && !form.clearApiKey && (
+                          <button
+                            type="button"
+                            className="border-0 bg-transparent p-0 font-medium text-red hover:underline"
+                            onClick={() =>
+                              setForm((prev) => ({
+                                ...prev,
+                                clearApiKey: true,
+                                apiKey: "",
+                              }))
+                            }
+                          >
+                            清除密钥
+                          </button>
+                        )}
+                        {form.clearApiKey && (
+                          <span className="font-medium text-amber">保存后清除密钥</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="relative flex items-center">
+                      <input
+                        type={showKey ? "text" : "password"}
+                        className="field-input !pr-10 font-mono"
+                        value={form.apiKey}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            apiKey: e.target.value,
+                            clearApiKey: false,
+                          }))
+                        }
+                        placeholder={
+                          form.hasExistingKey && !form.clearApiKey
+                            ? "留空保持原密钥不变"
+                            : `留空则读取 ${providerMeta.envVar}`
+                        }
+                        autoComplete="off"
+                      />
+                      <button
+                        type="button"
+                        className="absolute right-2 grid h-7 w-7 place-items-center rounded-[7px] border-0 bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
+                        onClick={() => setShowKey((s) => !s)}
+                        aria-label={showKey ? "隐藏密钥" : "显示密钥"}
+                      >
+                        <Icon name={showKey ? "eyeOff" : "eye"} size={15} />
+                      </button>
+                    </div>
+                  </label>
+
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[12.5px] font-semibold text-ink-soft">
                       Base URL
-                      <span className="ml-1 font-normal text-muted-light">
-                        {providerMeta.requiresBaseURL ? "（必填）" : "（可选代理）"}
+                      <span className="ml-1.5 font-normal text-muted">
+                        {providerMeta.requiresBaseURL ? "（必填）" : "（可选自定义代理）"}
                       </span>
                     </span>
                     <input
                       required={providerMeta.requiresBaseURL}
-                      className={`${DENSE_INPUT_CLASS} font-mono`}
+                      className="field-input font-mono"
                       value={form.baseURL}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, baseURL: e.target.value }))
@@ -1306,139 +1509,135 @@ export function ModelsConfigPage({
                       }
                     />
                   </label>
+                </fieldset>
 
-                  <label className="flex flex-col gap-1 md:col-span-3">
-                    <div className="flex items-center justify-between text-[11.5px] font-semibold text-ink-soft">
-                      <span>Temperature</span>
-                      <span className="font-mono text-emerald tabular-nums">
-                        {form.temperature.toFixed(1)}
+                {/* Group 3: Generation Parameters */}
+                <fieldset className="m-0 space-y-4 border-0 border-t border-line pt-5 p-0">
+                  <legend className="section-kicker mb-1">生成参数与提示词</legend>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-[12.5px] font-semibold text-ink-soft">
+                        <span>Temperature</span>
+                        <span className="rounded-[6px] bg-surface-tint px-2 py-0.5 font-mono text-[12px] text-accent tabular-nums">
+                          {form.temperature.toFixed(1)}
+                        </span>
+                      </div>
+                      <div className="flex h-[38px] items-center rounded-[10px] border border-line bg-surface-subtle px-3">
+                        <input
+                          type="range"
+                          min={0}
+                          max={2}
+                          step={0.1}
+                          value={form.temperature}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              temperature: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-accent"
+                        />
+                      </div>
+                    </label>
+
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-[12.5px] font-semibold text-ink-soft">
+                        最大输出 Tokens
                       </span>
-                    </div>
-                    <div className="flex h-8 items-center rounded-[8px] border border-line bg-surface-subtle px-2.5">
                       <input
-                        type="range"
-                        min={0}
-                        max={2}
-                        step={0.1}
-                        value={form.temperature}
+                        type="number"
+                        min={64}
+                        max={32768}
+                        step={64}
+                        className="field-input font-mono tabular-nums"
+                        value={form.maxOutputTokens}
                         onChange={(e) =>
                           setForm((prev) => ({
                             ...prev,
-                            temperature: Number(e.target.value),
+                            maxOutputTokens: Number(e.target.value) || 2048,
                           }))
                         }
-                        className="w-full accent-emerald"
                       />
-                    </div>
-                  </label>
+                    </label>
+                  </div>
 
-                  <label className="flex flex-col gap-1 md:col-span-3">
-                    <span className="text-[11.5px] font-semibold text-ink-soft">
-                      Max Tokens
-                    </span>
-                    <input
-                      type="number"
-                      min={64}
-                      max={32768}
-                      step={64}
-                      className={`${DENSE_INPUT_CLASS} font-mono tabular-nums`}
-                      value={form.maxOutputTokens}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          maxOutputTokens: Number(e.target.value) || 2048,
-                        }))
-                      }
-                    />
-                  </label>
-                </div>
-
-                {/* System Prompt */}
-                <label className="flex flex-col gap-1 md:col-span-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-semibold text-ink-soft">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[12.5px] font-semibold text-ink-soft">
                       补充系统提示词（可选）
                     </span>
-                    <span className="text-[10.5px] text-muted-light">
-                      密钥仅保存在服务端本地 `.data/llm-configs.json`
-                    </span>
-                  </div>
-                  <textarea
-                    rows={2}
-                    className="w-full resize-y rounded-[8px] border border-line-strong bg-paper px-2.5 py-1.5 text-[12.5px] leading-[1.5] text-ink placeholder:text-muted-light transition-colors focus:border-emerald focus:outline-none focus:ring-2 focus:ring-emerald/15"
-                    value={form.systemPrompt}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, systemPrompt: e.target.value }))
-                    }
-                    placeholder="例如：优先用中文分点回答，代码示例使用 Java 17 语法。"
-                  />
-                </label>
-              </div>
-
-              {/* Compact Form Footer */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                <div className="flex flex-wrap items-center gap-4">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-soft">
-                    <input
-                      type="checkbox"
-                      checked={form.enabled}
+                    <textarea
+                      rows={3}
+                      className="field-input resize-y !py-2.5 leading-[1.6]"
+                      value={form.systemPrompt}
                       onChange={(e) =>
-                        setForm((prev) => ({ ...prev, enabled: e.target.checked }))
+                        setForm((prev) => ({ ...prev, systemPrompt: e.target.value }))
                       }
-                      className="h-3.5 w-3.5 accent-emerald"
+                      placeholder="例如：优先用中文分点回答，代码示例使用 Java 17 语法。"
                     />
-                    <span>启用该模型</span>
                   </label>
 
-                  {isCreating && (
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-ink-soft">
+                  <div className="flex flex-wrap items-center gap-5 pt-1">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-ink-soft">
                       <input
                         type="checkbox"
-                        checked={form.setAsActive}
+                        checked={form.enabled}
                         onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            setAsActive: e.target.checked,
-                          }))
+                          setForm((prev) => ({ ...prev, enabled: e.target.checked }))
                         }
-                        className="h-3.5 w-3.5 accent-emerald"
+                        className="h-4 w-4 rounded accent-accent"
                       />
-                      <span>保存后设为主模型</span>
+                      <span>启用该模型</span>
                     </label>
-                  )}
-                </div>
+
+                    {isCreating && (
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-ink-soft">
+                        <input
+                          type="checkbox"
+                          checked={form.setAsActive}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              setAsActive: e.target.checked,
+                            }))
+                          }
+                          className="h-4 w-4 rounded accent-accent"
+                        />
+                        <span>保存后设为主模型</span>
+                      </label>
+                    )}
+                  </div>
+                </fieldset>
+              </form>
+
+              {/* Drawer Sticky Footer */}
+              <div className="flex flex-none flex-wrap items-center justify-between gap-3 border-t border-line bg-surface-subtle/60 px-6 py-4">
+                <button
+                  type="button"
+                  className="button secondary compact"
+                  disabled={draftTesting || !form.modelId.trim()}
+                  onClick={() => void handleTestDraft()}
+                >
+                  <Icon
+                    name="refresh"
+                    size={13}
+                    className={draftTesting ? "animate-spin" : undefined}
+                  />
+                  <span>{draftTesting ? "测试中…" : "保存前测试"}</span>
+                </button>
 
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    className="button secondary !min-h-[30px] !rounded-[8px] !px-3 !text-[12px]"
-                    disabled={draftTesting || !form.modelId.trim()}
-                    onClick={() => void handleTestDraft()}
+                    className="button ghost compact"
+                    onClick={() => setDrawerOpen(false)}
                   >
-                    <Icon
-                      name="refresh"
-                      size={12}
-                      className={draftTesting ? "animate-spin" : undefined}
-                    />
-                    <span>{draftTesting ? "测试中…" : "保存前测试"}</span>
+                    取消
                   </button>
-
-                  {!isCreating && dirty && selectedModel && (
-                    <button
-                      type="button"
-                      className="button ghost !min-h-[30px] !rounded-[8px] !px-2.5 !text-[12px]"
-                      onClick={() => {
-                        setForm(modelToForm(selectedModel));
-                        setDraftTestResult(null);
-                      }}
-                    >
-                      还原
-                    </button>
-                  )}
-
                   <button
                     type="submit"
-                    className="button primary !min-h-[30px] !rounded-[8px] !px-3.5 !text-[12px]"
+                    form="model-editor-form"
+                    className="button primary compact"
                     disabled={submitting || (!isCreating && !dirty)}
                   >
                     {submitting
@@ -1449,95 +1648,16 @@ export function ModelsConfigPage({
                   </button>
                 </div>
               </div>
-            </div>
-          </form>
-
-          {/* Docked Live Verification Console */}
-          <section className="flex-none border-t border-line bg-surface-subtle px-4 py-3 sm:px-5">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-[11.5px] font-bold text-ink">
-                  <Icon name="code" size={13} className="text-emerald" />
-                  <span>快速调用验证</span>
-                </span>
-                <select
-                  aria-label="选择验证模型"
-                  className={`${DENSE_SELECT_CLASS} max-w-[220px]`}
-                  value={playgroundModelId}
-                  onChange={(e) => setPlaygroundModelId(e.target.value)}
-                  disabled={models.length === 0}
-                >
-                  {models.length === 0 ? (
-                    <option value="">请先创建模型</option>
-                  ) : (
-                    models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.modelId})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              {playgroundOutput && (
-                <div className="flex items-center gap-2 text-[11px]">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 font-mono font-semibold ${
-                      playgroundOutput.ok
-                        ? "bg-surface-tint text-emerald"
-                        : "bg-[var(--red-bg)] text-red"
-                    }`}
-                  >
-                    {playgroundOutput.ok ? "OK" : "ERR"} · {playgroundOutput.latencyMs}ms
-                  </span>
-                  <button
-                    type="button"
-                    className="border-0 bg-transparent p-0 text-muted hover:text-ink"
-                    onClick={() => setPlaygroundOutput(null)}
-                  >
-                    清空
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <form className="flex items-center gap-2" onSubmit={handlePlaygroundRun}>
-              <input
-                className={`${DENSE_INPUT_CLASS} flex-1`}
-                value={playgroundPrompt}
-                onChange={(e) => setPlaygroundPrompt(e.target.value)}
-                placeholder="输入测试提示词，直接通过 Vercel AI SDK 验证模型响应…"
-              />
-              <button
-                type="submit"
-                className="button primary !min-h-[32px] shrink-0 !rounded-[8px] !px-3 !text-[12px]"
-                disabled={!playgroundModelId || !playgroundPrompt.trim() || playgroundRunning}
-              >
-                <Icon name="send" size={12} />
-                <span>{playgroundRunning ? "调用中…" : "发送测试"}</span>
-              </button>
-            </form>
-
-            {playgroundOutput && (
-              <div
-                className={`mt-2 max-h-[112px] overflow-y-auto rounded-[8px] border px-3 py-2 text-[12px] leading-[1.55] whitespace-pre-wrap ${
-                  playgroundOutput.ok
-                    ? "border-[var(--line-tint)] bg-paper text-ink"
-                    : "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
-                }`}
-              >
-                {playgroundOutput.text}
-              </div>
-            )}
-          </section>
-        </main>
-      </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Toast */}
       <AnimatePresence>
         {toast && (
           <motion.div
-            className="toast-pill fixed bottom-5 left-1/2 z-[80] inline-flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-[12.5px] font-medium"
+            className="toast-pill fixed bottom-6 left-1/2 z-[80] inline-flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-medium"
             role="status"
             aria-live="polite"
             initial={{ opacity: 0, y: 10, scale: 0.96 }}

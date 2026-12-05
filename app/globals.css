@@ -771,31 +771,6 @@
     color: var(--palette-coral);
   }
 
-  .knowledge-dot {
-    width: 8px;
-    height: 8px;
-    flex: 0 0 8px;
-    border-radius: 50%;
-  }
-
-  .knowledge-dot.strong {
-    background: var(--palette-sage);
-  }
-
-  .knowledge-dot.weak {
-    background: var(--palette-coral);
-  }
-
-  .knowledge-dot.growing {
-    background: var(--palette-gold);
-    box-shadow: 0 0 0 2px rgba(255, 208, 0, 0.25);
-  }
-
-  .knowledge-dot.new {
-    border: 1.5px solid var(--muted-light);
-    background: transparent;
-  }
-
   .answer-feedback {
     display: flex;
     align-items: flex-start;

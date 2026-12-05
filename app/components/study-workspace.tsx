@@ -409,12 +409,6 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
               onClick={toggleNotifications}
             >
               <Icon name="bell" size={18} />
-              {unreadCount > 0 && (
-                <i
-                  className="absolute top-[6px] right-[6px] h-[7px] w-[7px] rounded-full border-[1.5px] border-canvas bg-orange"
-                  aria-hidden="true"
-                />
-              )}
             </button>
 
             <button
@@ -431,12 +425,6 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
             >
               <Icon name="sparkles" size={14} />
               <span className="hidden sm:inline">伴学助手</span>
-              {isStreaming && !agentPanelOpen && (
-                <i
-                  className="h-[6px] w-[6px] animate-[typing_1.2s_infinite_ease-in-out] rounded-full bg-white"
-                  aria-hidden="true"
-                />
-              )}
               <Icon name={agentPanelOpen ? "panelRightClose" : "panelRightOpen"} size={14} />
             </button>
 

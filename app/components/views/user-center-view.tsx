@@ -128,8 +128,7 @@ export function UserCenterView({
 
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
           <div className="rounded-[14px] border border-line bg-surface-subtle px-3.5 py-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
-              <i className="h-1.5 w-1.5 rounded-full bg-[#ffd000]" aria-hidden="true" />
+            <span className="inline-flex items-center text-[11.5px] text-muted">
               连续学习
             </span>
             <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-ink tabular-nums">
@@ -137,8 +136,7 @@ export function UserCenterView({
             </strong>
           </div>
           <div className="rounded-[14px] border border-line bg-surface-subtle px-3.5 py-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
-              <i className="h-1.5 w-1.5 rounded-full bg-[#77a88d]" aria-hidden="true" />
+            <span className="inline-flex items-center text-[11.5px] text-muted">
               综合掌握度
             </span>
             <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-success tabular-nums">
@@ -146,8 +144,7 @@ export function UserCenterView({
             </strong>
           </div>
           <div className="rounded-[14px] border border-line bg-surface-subtle px-3.5 py-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
-              <i className="h-1.5 w-1.5 rounded-full bg-[#598987]" aria-hidden="true" />
+            <span className="inline-flex items-center text-[11.5px] text-muted">
               今日专注
             </span>
             <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-ink tabular-nums">
