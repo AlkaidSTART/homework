@@ -602,7 +602,6 @@ export function ModelsConfigPage({
                 </span>
               ) : (
                 <span className="status-chip complete">
-                  <span className="h-2 w-2 rounded-full bg-success" />
                   <span>
                     {enabledModels.length} / {models.length} 个模型已启用
                   </span>
@@ -893,13 +892,11 @@ export function ModelsConfigPage({
 
                     const statusConfig = !model.enabled
                       ? {
-                          dot: "bg-muted-light/60",
                           label: "已停用",
                           textClass: "text-muted",
                         }
                       : model.lastTestStatus === "ok"
                         ? {
-                            dot: "bg-success",
                             label: model.lastTestLatencyMs
                               ? `连通正常 · ${model.lastTestLatencyMs}ms`
                               : "连通正常",
@@ -907,12 +904,10 @@ export function ModelsConfigPage({
                           }
                         : model.lastTestStatus === "error"
                           ? {
-                              dot: "bg-red",
                               label: "最近测试失败",
                               textClass: "text-red",
                             }
                           : {
-                              dot: "bg-[#ffd000]",
                               label: "尚未测试",
                               textClass: "text-muted",
                             };
@@ -963,8 +958,7 @@ export function ModelsConfigPage({
 
                           {/* Card Metadata Pills */}
                           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-muted">
-                            <span className={`inline-flex items-center gap-1.5 font-medium ${statusConfig.textClass}`}>
-                              <span className={`h-2 w-2 rounded-full ${statusConfig.dot}`} />
+                            <span className={`inline-flex items-center font-medium ${statusConfig.textClass}`}>
                               {statusConfig.label}
                             </span>
 

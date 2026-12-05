@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { getViewByPathname, NAV_GROUPS, ROUTE_BY_ID } from "@/lib/routes";
@@ -32,6 +32,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const router = useRouter();
   const pathname = usePathname();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isResizingAgent, setIsResizingAgent] = useState(false);
 
   const currentView = useUIStore((s) => s.currentView);
   const toast = useUIStore((s) => s.toast);
@@ -39,6 +40,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const notificationsOpen = useUIStore((s) => s.notificationsOpen);
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const agentPanelOpen = useUIStore((s) => s.agentPanelOpen);
+  const agentPanelWidth = useUIStore((s) => s.agentPanelWidth);
   const selectedMaterialId = useUIStore((s) => s.selectedMaterialId);
   const navigate = useUIStore((s) => s.navigate);
   const notify = useUIStore((s) => s.notify);
@@ -49,6 +51,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const setSettingsOpen = useUIStore((s) => s.setSettingsOpen);
   const setAgentPanelOpen = useUIStore((s) => s.setAgentPanelOpen);
   const toggleAgentPanel = useUIStore((s) => s.toggleAgentPanel);
+  const setAgentPanelWidth = useUIStore((s) => s.setAgentPanelWidth);
   const openMaterialCitation = useUIStore((s) => s.openMaterialCitation);
   const closeAllOverlays = useUIStore((s) => s.closeAllOverlays);
 
@@ -153,12 +156,20 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   };
 
   const gridColsClass = agentPanelOpen
-    ? "grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] xl:grid-cols-[224px_minmax(0,1fr)_368px]"
-    : "grid-cols-1 lg:grid-cols-[224px_minmax(0,1fr)] xl:grid-cols-[224px_minmax(0,1fr)_0px]";
+    ? "grid-cols-1 md:grid-cols-[minmax(0,1fr)_min(var(--agent-w),45vw)] lg:grid-cols-[224px_minmax(0,1fr)_min(var(--agent-w),38vw)] xl:grid-cols-[224px_minmax(0,1fr)_var(--agent-w)]"
+    : "grid-cols-1 md:grid-cols-[minmax(0,1fr)_0px] lg:grid-cols-[224px_minmax(0,1fr)_0px] xl:grid-cols-[224px_minmax(0,1fr)_0px]";
+
+  const shellStyle = {
+    "--agent-w": `${agentPanelWidth}px`,
+  } as CSSProperties;
 
   if (loading && !db) {
     return (
-      <div className={`${SHELL_CLASS} ${gridColsClass}`} aria-busy="true">
+      <div
+        className={`${SHELL_CLASS} ${gridColsClass}`}
+        style={shellStyle}
+        aria-busy="true"
+      >
         <aside className={`${SIDEBAR_BASE_CLASS} hidden lg:flex`} />
         <main className="relative z-[2] flex h-dvh min-w-0 flex-col">
           <header className="surface-glass relative z-20 flex h-14 flex-[0_0_56px] items-center justify-between border-b border-line px-4 sm:px-7">
@@ -178,7 +189,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
             </div>
           </div>
         </main>
-        <aside className="relative z-[15] hidden h-dvh min-w-0 overflow-hidden border-l border-line bg-canvas-deep p-2.5 xl:block" />
+        <aside className="relative z-[15] hidden h-dvh min-w-0 overflow-hidden border-l border-line bg-paper md:block" />
       </div>
     );
   }
@@ -328,7 +339,10 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   );
 
   return (
-    <div className={`${SHELL_CLASS} ${gridColsClass}`}>
+    <div
+      className={`${SHELL_CLASS} ${gridColsClass} ${isResizingAgent ? "!transition-none select-none" : ""}`}
+      style={shellStyle}
+    >
       <a href="#main-content" className="skip-link">
         跳至主要内容
       </a>
@@ -387,14 +401,29 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
 
           <div className="relative flex items-center gap-2">
             <button
-              className="relative flex h-[34px] items-center justify-start gap-2 rounded-[10px] border border-line bg-paper px-2.5 text-[12.5px] text-muted shadow-xs transition-colors duration-150 hover:border-line-strong hover:text-ink sm:w-[204px]"
+              className={`relative flex h-[34px] items-center gap-2 rounded-[10px] border border-line bg-paper text-[12.5px] text-muted shadow-xs transition-colors duration-150 hover:border-line-strong hover:text-ink ${
+                agentPanelOpen
+                  ? "w-[34px] justify-center px-0 xl:w-[204px] xl:justify-start xl:px-2.5"
+                  : "justify-start px-2.5 sm:w-[204px]"
+              }`}
               type="button"
               aria-label="全局搜索 (⌘K)"
+              title="全局搜索 (⌘K)"
               onClick={() => setCommandPaletteOpen(true)}
             >
               <Icon name="search" size={15} />
-              <span className="hidden flex-1 text-left sm:inline">搜索知识点或资料…</span>
-              <kbd className="hidden rounded-[5px] border border-line bg-surface-subtle px-[5px] py-[1px] font-mono text-[11px] text-muted sm:inline">
+              <span
+                className={`hidden flex-1 text-left ${
+                  agentPanelOpen ? "xl:inline" : "sm:inline"
+                }`}
+              >
+                搜索知识点或资料…
+              </span>
+              <kbd
+                className={`hidden rounded-[5px] border border-line bg-surface-subtle px-[5px] py-[1px] font-mono text-[11px] text-muted ${
+                  agentPanelOpen ? "xl:inline" : "sm:inline"
+                }`}
+              >
                 ⌘K
               </kbd>
             </button>
@@ -518,6 +547,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
 
       <AgentPanel
         open={agentPanelOpen}
+        width={agentPanelWidth}
         currentView={activeView}
         messages={db.messages}
         isStreaming={isStreaming}
@@ -526,6 +556,8 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         onClear={() => void clearChat()}
         onOpenCitation={handleOpenMaterialCitation}
         onCollapse={() => setAgentPanelOpen(false)}
+        onResize={setAgentPanelWidth}
+        onResizeStateChange={setIsResizingAgent}
       />
 
       <CommandPalette

@@ -1,9 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { AgentMessage, ViewId } from "@/lib/types";
+import { DEFAULT_AGENT_PANEL_WIDTH } from "@/store";
 import { EASE_EDITORIAL, SPRING_SNAPPY } from "./motion-primitives";
 import { Icon } from "./ui-icon";
 
@@ -29,6 +38,7 @@ const VIEW_CONTEXT_TITLE: Record<ViewId, { title: string; step: string }> = {
 
 export function AgentPanel({
   open,
+  width,
   currentView,
   messages,
   isStreaming,
@@ -37,8 +47,11 @@ export function AgentPanel({
   onClear,
   onOpenCitation,
   onCollapse,
+  onResize,
+  onResizeStateChange,
 }: {
   open: boolean;
+  width: number;
   currentView: ViewId;
   messages: AgentMessage[];
   isStreaming: boolean;
@@ -47,12 +60,18 @@ export function AgentPanel({
   onClear: () => void;
   onOpenCitation: (materialId?: string) => void;
   onCollapse: () => void;
+  onResize: (width: number) => void;
+  onResizeStateChange?: (resizing: boolean) => void;
 }) {
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -74,11 +93,76 @@ export function AgentPanel({
     return () => window.removeEventListener("mousedown", handleOutside);
   }, [menuOpen]);
 
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [input]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleResizePointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      setIsDragging(true);
+      onResizeStateChange?.(true);
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        const nextWidth = window.innerWidth - moveEvent.clientX;
+        onResize(nextWidth);
+      };
+
+      const handlePointerUp = () => {
+        setIsDragging(false);
+        onResizeStateChange?.(false);
+        window.removeEventListener("pointermove", handlePointerMove);
+        window.removeEventListener("pointerup", handlePointerUp);
+        window.removeEventListener("pointercancel", handlePointerUp);
+      };
+
+      window.addEventListener("pointermove", handlePointerMove);
+      window.addEventListener("pointerup", handlePointerUp);
+      window.addEventListener("pointercancel", handlePointerUp);
+    },
+    [onResize, onResizeStateChange],
+  );
+
+  const sendCurrentInput = () => {
+    const trimmed = input.trim();
+    if (!trimmed || isStreaming) return;
+    onSend(trimmed);
+    setInput("");
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!input.trim() || isStreaming) return;
-    onSend(input);
-    setInput("");
+    sendCurrentInput();
+  };
+
+  const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      sendCurrentInput();
+    }
+  };
+
+  const handleCopyMessage = async (messageId: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(messageId);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedId(null);
+      }, 1600);
+    } catch {
+      // Ignore clipboard permission errors silently
+    }
   };
 
   const contextInfo = VIEW_CONTEXT_TITLE[currentView];
@@ -86,11 +170,11 @@ export function AgentPanel({
 
   return (
     <>
-      {/* Backdrop for compact/tablet overlay mode (< xl) */}
+      {/* Backdrop ONLY on small mobile screens (< md). On md+ the sidebar docks side-by-side without hiding or blocking the left workspace. */}
       <AnimatePresence>
         {open && (
           <motion.div
-            className="fixed inset-0 z-[34] bg-[var(--backdrop)] backdrop-blur-[4px] xl:hidden"
+            className="fixed inset-0 z-[34] bg-[var(--backdrop)] backdrop-blur-[4px] md:hidden"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -101,38 +185,53 @@ export function AgentPanel({
       </AnimatePresence>
 
       <aside
-        className={`fixed top-0 right-0 z-[35] h-dvh w-[min(368px,100vw)] min-w-0 overflow-hidden border-l bg-canvas-deep transition-[transform,padding,border-color,opacity] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] xl:relative xl:z-[15] xl:w-auto xl:translate-x-0 ${
+        className={`fixed top-0 right-0 z-[35] h-dvh w-[min(368px,100vw)] min-w-0 overflow-hidden bg-paper transition-[transform,border-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:relative md:top-auto md:right-auto md:z-[15] md:w-full md:translate-x-0 ${
+          isDragging ? "!transition-none" : ""
+        } ${
           open
-            ? "translate-x-0 border-line p-2.5 opacity-100"
-            : "pointer-events-none translate-x-full border-transparent px-0 py-2.5 opacity-0 xl:translate-x-0"
+            ? "translate-x-0 border-l border-line opacity-100 shadow-md md:shadow-none"
+            : "pointer-events-none translate-x-full border-l border-transparent opacity-0 md:translate-x-0"
         }`}
         aria-label="伴学助手"
         aria-hidden={!open}
         inert={!open}
       >
-        <div className="flex h-full w-full flex-col overflow-hidden rounded-[20px] border border-line bg-paper shadow-md xl:w-[348px] xl:min-w-[348px]">
-          <header className="flex min-h-[64px] items-center justify-between border-b border-line px-4 py-3">
-            <div className="flex items-center gap-2.5">
+        {/* Resizable left edge handle on md+ */}
+        {open && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="拖动调整伴学助手宽度"
+            aria-valuenow={width}
+            title="拖动调整宽度，双击恢复默认"
+            onPointerDown={handleResizePointerDown}
+            onDoubleClick={() => onResize(DEFAULT_AGENT_PANEL_WIDTH)}
+            className={`absolute top-0 bottom-0 left-0 z-20 hidden w-[5px] cursor-col-resize transition-colors duration-150 md:block ${
+              isDragging ? "bg-accent/55" : "bg-transparent hover:bg-accent/30"
+            }`}
+          />
+        )}
+
+        <div className="flex h-full w-full min-w-0 flex-col bg-paper md:min-w-[300px]">
+          {/* Header aligned to 56px (h-14) matching the main workspace top bar */}
+          <header className="surface-glass flex h-14 flex-[0_0_56px] items-center justify-between gap-2 border-b border-line px-3.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <motion.span
-                className="grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-[linear-gradient(135deg,#598987_0%,#678f8d_55%,#77a88d_100%)] text-white shadow-[0_6px_16px_-3px_rgba(89,137,135,0.4)]"
-                whileHover={{ rotate: 6, scale: 1.03 }}
+                className="grid h-7 w-7 flex-none place-items-center rounded-[8px] bg-[linear-gradient(135deg,#598987_0%,#678f8d_55%,#77a88d_100%)] text-white shadow-[0_4px_12px_-3px_rgba(89,137,135,0.4)]"
+                whileHover={{ rotate: 6, scale: 1.04 }}
                 transition={SPRING_SNAPPY}
               >
-                <Icon name="sparkles" size={18} />
+                <Icon name="sparkles" size={14} />
               </motion.span>
-              <div>
-                <div className="flex items-center gap-2">
-                  <strong className="text-[14px] font-bold text-ink">伴学助手</strong>
-                  <span className="inline-flex items-center text-[11.5px] font-semibold text-success">
-                    {isStreaming ? "生成中" : "在线"}
-                  </span>
-                </div>
-                <p className="mt-px mb-0 text-[11.5px] text-muted">
-                  结合学情与资料实时解答
-                </p>
+              <div className="flex min-w-0 items-center gap-2">
+                <strong className="truncate text-[13.5px] font-bold text-ink">伴学助手</strong>
+                <span className="inline-flex flex-none items-center rounded-full bg-success-bg px-2 py-[1px] text-[11px] font-semibold text-success">
+                  {isStreaming ? "生成中" : "在线"}
+                </span>
               </div>
             </div>
-            <div className="relative flex items-center gap-0.5" ref={menuRef}>
+
+            <div className="relative flex flex-none items-center gap-0.5" ref={menuRef}>
               <button
                 type="button"
                 className="grid h-8 w-8 place-items-center rounded-[9px] border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
@@ -145,7 +244,7 @@ export function AgentPanel({
                   setConfirmClear(false);
                 }}
               >
-                <Icon name="more" size={18} />
+                <Icon name="more" size={17} />
               </button>
               <button
                 type="button"
@@ -158,8 +257,9 @@ export function AgentPanel({
                   onCollapse();
                 }}
               >
-                <Icon name="panelRightClose" size={17} />
+                <Icon name="panelRightClose" size={16} />
               </button>
+
               <AnimatePresence>
                 {menuOpen && (
                   <motion.div
@@ -168,7 +268,7 @@ export function AgentPanel({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.94, y: -4 }}
                     transition={{ duration: 0.16 }}
-                    className="absolute top-[38px] right-0 z-30 min-w-[172px] rounded-[12px] border border-line-strong bg-paper p-[5px] shadow-md"
+                    className="absolute top-[38px] right-0 z-30 min-w-[176px] rounded-[12px] border border-line-strong bg-paper p-[5px] shadow-md"
                   >
                     <Link
                       href="/models"
@@ -220,121 +320,150 @@ export function AgentPanel({
             </div>
           </header>
 
-          <div className="mx-3.5 mt-3 flex items-center gap-2.5 rounded-[12px] border border-[var(--line-tint)] bg-surface-subtle px-3 py-2">
-            <span className="grid h-7 w-7 flex-none place-items-center rounded-[8px] bg-mint text-emerald">
-              <Icon name="code" size={15} />
+          {/* Compact synced context strip */}
+          <div className="flex items-center gap-2 border-b border-line bg-surface-subtle/70 px-3.5 py-2">
+            <span className="grid h-6 w-6 flex-none place-items-center rounded-[7px] bg-mint text-emerald">
+              <Icon name="code" size={13} />
             </span>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <small className="text-[11px] text-muted">当前上下文</small>
-              <strong className="truncate text-[12.5px] font-semibold text-ink">
+            <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
+              <small className="flex-none text-[11px] text-muted">上下文</small>
+              <strong className="truncate text-[12px] font-semibold text-ink">
                 {contextInfo.title}
               </strong>
             </div>
-            <span className="rounded-[6px] bg-surface-hover px-[6px] py-[2px] font-mono text-[11px] font-semibold text-muted">
+            <span className="flex-none rounded-[5px] border border-line bg-paper px-[6px] py-[1px] font-mono text-[10.5px] font-semibold text-muted">
               {contextInfo.step}
             </span>
           </div>
 
+          {/* Messages viewport */}
           <div
-            className="min-h-0 flex-1 overflow-y-auto scroll-smooth px-3.5 pt-3.5 pb-4"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth px-3.5 pt-3.5 pb-4"
             ref={scrollRef}
             aria-live="polite"
           >
-            <div className="mt-1 mb-4 flex items-center gap-2.5 before:h-px before:flex-1 before:bg-line before:content-[''] after:h-px after:flex-1 after:bg-line after:content-['']">
-              <span className="whitespace-nowrap text-[11px] text-muted">
-                今天 · 实时学情同步
-              </span>
-            </div>
-            <AnimatePresence initial={false}>
-              {messages.map((message) => {
-                const isUser = message.role === "user";
-                return (
-                  <motion.div
-                    key={message.id}
-                    className={`mb-3.5 flex items-start gap-2 ${isUser ? "justify-end pl-6" : ""}`}
-                    initial={{ opacity: 0, y: 8, scale: 0.99 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ duration: 0.2, ease: EASE_EDITORIAL }}
-                  >
-                    {!isUser && (
-                      <span className="mt-[2px] grid h-[26px] w-[26px] flex-[0_0_26px] place-items-center rounded-[8px] bg-mint text-emerald">
-                        <Icon name="sparkles" size={13} />
-                      </span>
-                    )}
-                    <div
-                      className={`flex min-w-0 max-w-[calc(100%-34px)] flex-col gap-1.5 ${
-                        isUser ? "items-end" : "items-start"
-                      }`}
-                    >
-                      <div
-                        className={`px-3.5 py-2.5 text-[13.5px] leading-[1.65] whitespace-pre-wrap [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 ${
-                          isUser
-                            ? "rounded-[15px_5px_15px_15px] bg-accent text-white shadow-[0_6px_16px_-6px_rgba(89,137,135,0.42)]"
-                            : "rounded-[5px_15px_15px_15px] border border-line bg-surface-subtle text-ink"
-                        }`}
+            {messages.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+                <span className="mb-3 grid h-10 w-10 place-items-center rounded-[12px] bg-mint text-emerald">
+                  <Icon name="sparkles" size={18} />
+                </span>
+                <p className="m-0 text-[13.5px] font-semibold text-ink">
+                  边看错题，边随时提问
+                </p>
+                <p className="mt-1 mb-0 max-w-[240px] text-[12px] leading-[1.6] text-muted">
+                  已同步当前页面上下文与学情记录，点击下方快捷问题或直接输入你的疑问。
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="mt-0.5 mb-4 flex items-center gap-2.5 before:h-px before:flex-1 before:bg-line before:content-[''] after:h-px after:flex-1 after:bg-line after:content-['']">
+                  <span className="whitespace-nowrap text-[11px] text-muted">
+                    今天 · 实时学情同步
+                  </span>
+                </div>
+                <AnimatePresence initial={false}>
+                  {messages.map((message) => {
+                    const isUser = message.role === "user";
+                    const isCopied = copiedId === message.id;
+                    return (
+                      <motion.div
+                        key={message.id}
+                        className={`mb-3.5 flex items-start gap-2 ${isUser ? "justify-end pl-6" : ""}`}
+                        initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ duration: 0.2, ease: EASE_EDITORIAL }}
                       >
-                        {message.body.split("\n").map((line, index) =>
-                          line ? (
-                            <p key={`${message.id}-${index}`}>{line}</p>
-                          ) : (
-                            <br key={`${message.id}-br-${index}`} />
-                          ),
+                        {!isUser && (
+                          <span className="mt-[2px] grid h-[24px] w-[24px] flex-[0_0_24px] place-items-center rounded-[7px] bg-mint text-emerald">
+                            <Icon name="sparkles" size={12} />
+                          </span>
                         )}
-                      </div>
-                      {!isUser && message.body.length > 0 && (
-                        <div className="flex w-full flex-wrap items-center gap-1.5">
-                          {message.modelLabel && (
-                            <span className="inline-flex max-w-full items-center gap-1 rounded-[7px] border border-line bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-muted">
-                              <Icon name="cpu" size={11} />
-                              <span className="truncate">{message.modelLabel}</span>
-                            </span>
-                          )}
-                          {message.citation && (
-                            <motion.button
-                              whileHover={{ y: -1 }}
-                              whileTap={{ scale: 0.98 }}
-                              className="inline-flex min-h-[28px] max-w-full items-center gap-1 rounded-[7px] border border-[var(--line-tint)] bg-surface-tint px-2 py-1 text-left text-[11.5px] font-medium text-emerald transition-colors duration-150 hover:bg-mint"
-                              type="button"
-                              onClick={() => onOpenCitation(message.citationMaterialId)}
-                            >
-                              <Icon name="bookOpen" size={12} />
-                              <span className="truncate">{message.citation}</span>
-                              <Icon name="external" size={11} />
-                            </motion.button>
-                          )}
-                          <div className="ml-auto inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              aria-pressed={message.feedback === "helpful"}
-                              className={`min-h-[28px] rounded-[7px] border px-2 py-0.5 text-[11.5px] transition-all duration-150 ${
-                                message.feedback === "helpful"
-                                  ? "border-[var(--line-tint)] bg-surface-tint font-semibold text-emerald"
-                                  : "border-transparent bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
-                              }`}
-                              onClick={() => onFeedback(message.id, "helpful")}
-                            >
-                              有帮助
-                            </button>
-                            <button
-                              type="button"
-                              aria-pressed={message.feedback === "inaccurate"}
-                              className={`min-h-[28px] rounded-[7px] border px-2 py-0.5 text-[11.5px] transition-all duration-150 ${
-                                message.feedback === "inaccurate"
-                                  ? "border-[var(--amber-border)] bg-[var(--amber-bg)] font-semibold text-amber"
-                                  : "border-transparent bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
-                              }`}
-                              onClick={() => onFeedback(message.id, "inaccurate")}
-                            >
-                              不准确
-                            </button>
+                        <div
+                          className={`flex min-w-0 max-w-[calc(100%-32px)] flex-col gap-1.5 ${
+                            isUser ? "items-end" : "items-start"
+                          }`}
+                        >
+                          <div
+                            className={`px-3 py-2 text-[13px] leading-[1.65] whitespace-pre-wrap [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 ${
+                              isUser
+                                ? "rounded-[14px_4px_14px_14px] bg-accent text-white shadow-[0_6px_16px_-6px_rgba(89,137,135,0.42)]"
+                                : "rounded-[4px_14px_14px_14px] border border-line bg-surface-subtle text-ink"
+                            }`}
+                          >
+                            {message.body.split("\n").map((line, index) =>
+                              line ? (
+                                <p key={`${message.id}-${index}`}>{line}</p>
+                              ) : (
+                                <br key={`${message.id}-br-${index}`} />
+                              ),
+                            )}
                           </div>
+                          {!isUser && message.body.length > 0 && (
+                            <div className="flex w-full flex-wrap items-center gap-1">
+                              {message.modelLabel && (
+                                <span className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-line bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-medium text-muted">
+                                  <Icon name="cpu" size={10} />
+                                  <span className="truncate">{message.modelLabel}</span>
+                                </span>
+                              )}
+                              {message.citation && (
+                                <motion.button
+                                  whileHover={{ y: -1 }}
+                                  whileTap={{ scale: 0.98 }}
+                                  className="inline-flex min-h-[26px] max-w-full items-center gap-1 rounded-[6px] border border-[var(--line-tint)] bg-surface-tint px-2 py-0.5 text-left text-[11px] font-medium text-emerald transition-colors duration-150 hover:bg-mint"
+                                  type="button"
+                                  onClick={() => onOpenCitation(message.citationMaterialId)}
+                                >
+                                  <Icon name="bookOpen" size={11} />
+                                  <span className="truncate">{message.citation}</span>
+                                  <Icon name="external" size={10} />
+                                </motion.button>
+                              )}
+                              <div className="ml-auto inline-flex items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  className="inline-flex min-h-[26px] items-center gap-1 rounded-[6px] border border-transparent bg-transparent px-1.5 py-0.5 text-[11px] text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
+                                  aria-label="复制回答"
+                                  title="复制回答"
+                                  onClick={() => void handleCopyMessage(message.id, message.body)}
+                                >
+                                  <Icon name={isCopied ? "check" : "copy"} size={11} />
+                                  <span>{isCopied ? "已复制" : "复制"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-pressed={message.feedback === "helpful"}
+                                  className={`min-h-[26px] rounded-[6px] border px-1.5 py-0.5 text-[11px] transition-all duration-150 ${
+                                    message.feedback === "helpful"
+                                      ? "border-[var(--line-tint)] bg-surface-tint font-semibold text-emerald"
+                                      : "border-transparent bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
+                                  }`}
+                                  onClick={() => onFeedback(message.id, "helpful")}
+                                >
+                                  有帮助
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-pressed={message.feedback === "inaccurate"}
+                                  className={`min-h-[26px] rounded-[6px] border px-1.5 py-0.5 text-[11px] transition-all duration-150 ${
+                                    message.feedback === "inaccurate"
+                                      ? "border-[var(--amber-border)] bg-[var(--amber-bg)] font-semibold text-amber"
+                                      : "border-transparent bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
+                                  }`}
+                                  onClick={() => onFeedback(message.id, "inaccurate")}
+                                >
+                                  不准确
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </>
+            )}
 
             {isStreaming && messages[messages.length - 1]?.role !== "assistant" && (
               <motion.div
@@ -342,11 +471,11 @@ export function AgentPanel({
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
               >
-                <span className="mt-[2px] grid h-[26px] w-[26px] flex-[0_0_26px] place-items-center rounded-[8px] bg-mint text-emerald">
-                  <Icon name="sparkles" size={13} />
+                <span className="mt-[2px] grid h-[24px] w-[24px] flex-[0_0_24px] place-items-center rounded-[7px] bg-mint text-emerald">
+                  <Icon name="sparkles" size={12} />
                 </span>
                 <div
-                  className="flex items-center gap-2 rounded-[5px_15px_15px_15px] bg-surface-subtle px-3.5 py-2.5 text-[12.5px] text-muted"
+                  className="flex items-center gap-2 rounded-[4px_14px_14px_14px] bg-surface-subtle px-3 py-2 text-[12px] text-muted"
                   role="status"
                   aria-label="正在结合学情与资料生成解答"
                 >
@@ -361,12 +490,13 @@ export function AgentPanel({
             )}
           </div>
 
+          {/* Quick prompts */}
           <div className="flex gap-1.5 overflow-x-auto border-t border-line px-3.5 pt-2.5 pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {prompts.map((prompt) => (
               <motion.button
                 key={prompt}
                 type="button"
-                className="flex min-h-[30px] flex-none items-center gap-1 rounded-full border border-line bg-surface-subtle px-3 text-[12px] font-medium whitespace-nowrap text-ink-soft transition-colors duration-150 hover:border-[var(--line-tint)] hover:bg-surface-tint hover:text-ink disabled:opacity-50"
+                className="flex min-h-[28px] flex-none items-center gap-1 rounded-full border border-line bg-surface-subtle px-2.5 text-[11.5px] font-medium whitespace-nowrap text-ink-soft transition-colors duration-150 hover:border-[var(--line-tint)] hover:bg-surface-tint hover:text-ink disabled:opacity-50"
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => onSend(prompt)}
@@ -378,8 +508,9 @@ export function AgentPanel({
             ))}
           </div>
 
+          {/* Composer with auto-growing textarea */}
           <form className="px-3.5 pt-1.5 pb-3" onSubmit={submit}>
-            <div className="flex min-h-[44px] items-center gap-1 rounded-[13px] border border-line-strong bg-paper py-1 pr-1.5 pl-2 shadow-xs transition-[border-color,box-shadow] duration-150 focus-within:border-emerald focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--emerald)_16%,transparent)]">
+            <div className="flex items-end gap-1.5 rounded-[12px] border border-line-strong bg-paper p-1.5 shadow-xs transition-[border-color,box-shadow] duration-150 focus-within:border-emerald focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--emerald)_16%,transparent)]">
               <button
                 type="button"
                 className="grid h-8 w-8 flex-none place-items-center rounded-[7px] border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
@@ -388,23 +519,26 @@ export function AgentPanel({
                 onClick={() => onSend("我想把资料库里的最新内容加入当前答疑上下文")}
                 disabled={isStreaming}
               >
-                <Icon name="paperclip" size={16} />
+                <Icon name="paperclip" size={15} />
               </button>
-              <input
-                className="min-w-0 flex-1 border-0 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-muted-light"
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                className="max-h-[120px] min-h-[32px] min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-[13px] leading-[1.45] text-ink outline-none placeholder:text-muted-light"
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
-                placeholder="接着问，结合学情与资料实时解答…"
+                onKeyDown={handleTextareaKeyDown}
+                placeholder="结合左侧内容直接提问…（Enter 发送，Shift+Enter 换行）"
                 aria-label="向伴学助手提问"
               />
               <motion.button
                 whileTap={{ scale: 0.92 }}
-                className="grid h-8 w-8 flex-none place-items-center rounded-[9px] border-0 bg-accent text-white transition-colors duration-150 hover:bg-accent-strong disabled:opacity-35"
+                className="grid h-8 w-8 flex-none place-items-center rounded-[8px] border-0 bg-accent text-white transition-colors duration-150 hover:bg-accent-strong disabled:opacity-35"
                 type="submit"
                 disabled={!input.trim() || isStreaming}
                 aria-label="发送消息"
               >
-                <Icon name="send" size={15} />
+                <Icon name="send" size={14} />
               </motion.button>
             </div>
             <p className="mt-1.5 mb-0 flex items-center justify-center gap-1 text-center text-[11px] text-muted">

@@ -76,7 +76,6 @@ export function PageHeader({
     >
       <div>
         <div className="eyebrow">
-          <span aria-hidden="true" />
           {eyebrow}
         </div>
         <h1 className="m-0 text-[clamp(24px,2.4vw,30px)] leading-[1.22] font-bold tracking-[-0.03em] text-ink">

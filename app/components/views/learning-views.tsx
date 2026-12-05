@@ -63,7 +63,6 @@ export function DiagnosisView({
       >
         <div className="max-w-[580px]">
           <div className="eyebrow">
-            <span />
             实时学情诊断 · 基于 {db.evidence.length} 条学习证据
           </div>
           <h1 className="m-0 text-[clamp(24px,2.6vw,32px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
@@ -390,7 +389,6 @@ export function TutorView({
       >
         <div>
           <div className="eyebrow">
-            <span />
             AI 分步精读 · Spring Boot 依赖注入 · 建议 18 分钟
           </div>
           <h1 className="m-0 text-[clamp(24px,2.5vw,30px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
@@ -1258,7 +1256,6 @@ export function ReportView({
       >
         <div>
           <div className="eyebrow">
-            <span />
             第 49 周复盘 · 11月30日 – 12月6日
           </div>
           <h1 className="m-0 text-[clamp(26px,2.8vw,34px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">

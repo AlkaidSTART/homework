@@ -20,22 +20,20 @@ const ModelsConfigLoader = ModelsConfigLoaderImpl as unknown as ComponentType;
 
 function ModelsConfigSkeleton() {
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-canvas">
-      <div className="h-12 flex-none border-b border-line bg-paper/80" />
-      <div className="h-10 flex-none border-b border-line bg-surface-subtle" />
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[310px_1fr] xl:grid-cols-[340px_1fr]">
-        <div className="flex flex-col gap-2 border-r border-line bg-sidebar/60 p-3">
-          <div className="skeleton-shimmer h-7 rounded-[7px]" />
-          <div className="skeleton-shimmer h-12 rounded-[8px]" />
-          <div className="skeleton-shimmer h-12 rounded-[8px]" />
+    <div className="h-dvh w-full overflow-y-auto bg-canvas">
+      <div className="h-14 border-b border-line bg-paper/80" />
+      <div className="page-content space-y-7">
+        <div className="space-y-2.5">
+          <div className="skeleton-shimmer h-4 w-36 rounded-full" />
+          <div className="skeleton-shimmer h-8 w-64 rounded-[10px]" />
+          <div className="skeleton-shimmer h-4 w-96 max-w-full rounded-[8px]" />
         </div>
-        <div className="flex flex-col gap-3 bg-paper p-5">
-          <div className="skeleton-shimmer h-8 w-64 rounded-[8px]" />
-          <div className="grid grid-cols-2 gap-4">
-            <div className="skeleton-shimmer h-12 rounded-[8px]" />
-            <div className="skeleton-shimmer h-12 rounded-[8px]" />
-            <div className="skeleton-shimmer h-12 rounded-[8px]" />
-            <div className="skeleton-shimmer h-12 rounded-[8px]" />
+        <div className="skeleton-shimmer h-[220px] rounded-[20px]" />
+        <div className="space-y-4">
+          <div className="skeleton-shimmer h-11 w-80 max-w-full rounded-[12px]" />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="skeleton-shimmer h-[200px] rounded-[18px]" />
+            <div className="skeleton-shimmer h-[200px] rounded-[18px]" />
           </div>
         </div>
       </div>

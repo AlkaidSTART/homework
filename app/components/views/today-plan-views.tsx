@@ -87,7 +87,6 @@ export function TodayView({
       >
         <div>
           <div className="eyebrow">
-            <span aria-hidden="true" />
             12月5日 · 星期六 · 第 49 周
           </div>
           <h1 className="m-0 text-[clamp(26px,2.8vw,34px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
