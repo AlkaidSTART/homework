@@ -77,6 +77,16 @@ export interface AssessmentQuestion {
   explanation: string;
 }
 
+export interface AssessmentQuestionResult {
+  questionId: string;
+  knowledgePointId: string;
+  prompt: string;
+  chosen: number;
+  correct: number;
+  isCorrect: boolean;
+  explanation: string;
+}
+
 export interface AssessmentRecord {
   id: string;
   completedAt: string;
@@ -84,6 +94,7 @@ export interface AssessmentRecord {
   total: number;
   elapsedSeconds: number;
   masteryDelta: number;
+  details?: AssessmentQuestionResult[];
 }
 
 export interface AgentMessage {
@@ -187,6 +198,7 @@ export interface WorkspaceDatabase {
   evidence: EvidenceRecord[];
   materials: StudyMaterial[];
   studyPlans?: StudyPlan[];
+  activeQuestions?: AssessmentQuestion[];
   assessmentHistory: AssessmentRecord[];
   messages: AgentMessage[];
   notifications: NotificationItem[];

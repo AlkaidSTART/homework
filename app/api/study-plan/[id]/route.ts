@@ -1,7 +1,7 @@
 import { NextResponse, connection } from "next/server";
 import { formatZodError, StudyPlanPatchSchema } from "@/lib/schemas";
 import { formatNowTime, mutateDb, readDb } from "@/lib/store";
-import type { TodayTask } from "@/lib/types";
+import type { StudyPlanTask, TodayTask } from "@/lib/types";
 import { computeReportData } from "@/lib/workspace-seed";
 
 export async function GET(
@@ -88,6 +88,112 @@ export async function PATCH(
         return { ok: true as const, plan };
       }
 
+      if (body.action === "addTask") {
+        const stage = plan.stages.find((s) => s.id === body.stageId);
+        if (!stage) {
+          return { taskNotFound: true as const };
+        }
+        const newTask: StudyPlanTask = {
+          id: `spt-custom-${Date.now()}`,
+          title: body.title,
+          type: body.type,
+          durationMinutes: body.durationMinutes,
+          deliverable: body.deliverable,
+          completed: false,
+          sourceDocName: body.sourceDocName ?? plan.sourceDocuments[0]?.name,
+        };
+        stage.tasks.push(newTask);
+        stage.estimatedMinutes = stage.tasks.reduce(
+          (sum, t) => sum + t.durationMinutes,
+          0,
+        );
+        plan.updatedAt = formatNowTime();
+        return { ok: true as const, plan };
+      }
+
+      if (body.action === "updateTask") {
+        const stage = plan.stages.find((s) => s.id === body.stageId);
+        const task = stage?.tasks.find((t) => t.id === body.taskId);
+        if (!stage || !task) {
+          return { taskNotFound: true as const };
+        }
+        if (body.title !== undefined) task.title = body.title;
+        if (body.type !== undefined) task.type = body.type;
+        if (body.durationMinutes !== undefined) {
+          task.durationMinutes = body.durationMinutes;
+        }
+        if (body.deliverable !== undefined) task.deliverable = body.deliverable;
+        stage.estimatedMinutes = stage.tasks.reduce(
+          (sum, t) => sum + t.durationMinutes,
+          0,
+        );
+        plan.updatedAt = formatNowTime();
+        return { ok: true as const, plan };
+      }
+
+      if (body.action === "deleteTask") {
+        const stage = plan.stages.find((s) => s.id === body.stageId);
+        if (!stage) {
+          return { taskNotFound: true as const };
+        }
+        const idx = stage.tasks.findIndex((t) => t.id === body.taskId);
+        if (idx === -1) {
+          return { taskNotFound: true as const };
+        }
+        stage.tasks.splice(idx, 1);
+        stage.estimatedMinutes = stage.tasks.reduce(
+          (sum, t) => sum + t.durationMinutes,
+          0,
+        );
+        plan.updatedAt = formatNowTime();
+        return { ok: true as const, plan };
+      }
+
+      if (body.action === "replan") {
+        const weakPoints = draft.knowledgePoints.filter((kp) => kp.tone === "weak");
+        const primaryWeak = weakPoints[0];
+        const targetStage =
+          plan.stages.find((s) => s.tasks.some((t) => !t.completed)) ?? plan.stages[0];
+
+        if (targetStage && primaryWeak) {
+          const remedialTitle = `补救微练：${primaryWeak.name} 核心误区对比`;
+          const alreadyExists = targetStage.tasks.some((t) => t.title === remedialTitle);
+          if (!alreadyExists) {
+            targetStage.tasks.unshift({
+              id: `spt-replan-${Date.now()}`,
+              title: remedialTitle,
+              type: "实战",
+              durationMinutes: 20,
+              deliverable: `完成「${primaryWeak.name}」2 道反例对比并刷新掌握证据`,
+              completed: false,
+              sourceDocName: plan.sourceDocuments[0]?.name,
+            });
+            targetStage.estimatedMinutes = targetStage.tasks.reduce(
+              (sum, t) => sum + t.durationMinutes,
+              0,
+            );
+          }
+        }
+
+        const reasonText =
+          body.reason?.trim() ||
+          (primaryWeak
+            ? `检测到「${primaryWeak.name}」当前仍为薄弱（${primaryWeak.score}分），已向未完成阶段优先插入 20 分钟补救任务`
+            : "已根据最新学习进度压缩已完成内容并优化剩余阶段节奏");
+
+        plan.strategy = `${plan.strategy}（动态重排：${reasonText}）`;
+        plan.updatedAt = formatNowTime();
+
+        draft.auditEvents.unshift({
+          id: `aud-replan-${Date.now()}`,
+          action: "study_plan.replanned",
+          detail: `动态调整学习计划「${plan.title}」：${reasonText}`,
+          ruleVersion: "plan-replan-v1.0",
+          createdAt: new Date().toISOString(),
+        });
+        return { ok: true as const, plan };
+      }
+
       return { notFound: true as const };
     });
 
@@ -102,6 +208,7 @@ export async function PATCH(
       plan: result.plan,
       studyPlans: db.studyPlans,
       todayTasks: db.todayTasks,
+      auditEvents: db.auditEvents,
       report: computeReportData(db),
       syncedCount: "syncedCount" in result ? result.syncedCount : undefined,
     });

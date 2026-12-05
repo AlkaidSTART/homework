@@ -13,23 +13,7 @@ import type {
   WorkspaceDatabase,
 } from "@/lib/types";
 import { computeReportData } from "@/lib/workspace-seed";
-import {
-  appendChatMessagesInIDB,
-  clearChatInIDB,
-  completeAssessmentInIDB,
-  deleteMaterialInIDB,
-  loadWorkspaceSnapshot,
-  markAllNotificationsReadInIDB,
-  markNotificationReadInIDB,
-  queueTutorReviewInIDB,
-  resetWorkspaceInIDB,
-  saveProfileSettingsInIDB,
-  submitChatFeedbackInIDB,
-  submitDiagnosisQuickCheckInIDB,
-  submitTutorCheckInIDB,
-  toggleTodayTaskInIDB,
-  uploadMaterialsInIDB,
-} from "@/lib/workspace-service";
+import { loadWorkspaceSnapshot } from "@/lib/workspace-service";
 import { useUIStore } from "./use-ui-store";
 
 interface WorkspaceState {
@@ -77,6 +61,7 @@ interface WorkspaceState {
   openHumanChallenge: () => void;
   completeHumanVerification: (token: string, expiresAt: number) => void;
   cancelHumanVerification: () => void;
+  resetHumanVerification: () => void;
   submitChatFeedback: (
     messageId: string,
     feedback: "helpful" | "inaccurate",
@@ -106,19 +91,33 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   hydrate: async () => {
     set({ loading: true, error: null });
     try {
-      const [snapshot, plansRes] = await Promise.all([
-        loadWorkspaceSnapshot(),
-        fetch("/api/study-plan", { cache: "no-store" }).catch(() => null),
-      ]);
-      let studyPlans: StudyPlan[] = snapshot.db.studyPlans ?? [];
-      if (plansRes?.ok) {
-        const plansPayload = (await plansRes.json()) as { studyPlans?: StudyPlan[] };
-        if (Array.isArray(plansPayload.studyPlans)) {
-          studyPlans = plansPayload.studyPlans;
+      const res = await fetch("/api/workspace", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as WorkspaceDatabase & {
+          overallMastery: number;
+          questions: AssessmentQuestion[];
+          report: ReportData;
+        };
+        const { overallMastery, questions, report, ...db } = data;
+        set({
+          db: { ...db, studyPlans: db.studyPlans ?? [] },
+          overallMastery,
+          questions,
+          report,
+          loading: false,
+        });
+
+        const ui = useUIStore.getState();
+        if (!ui.selectedMaterialId && db.materials[0]?.id) {
+          ui.setSelectedMaterialId(db.materials[0].id);
         }
+        return;
       }
+
+      // Offline fallback to IndexedDB
+      const snapshot = await loadWorkspaceSnapshot();
       set({
-        db: { ...snapshot.db, studyPlans },
+        db: snapshot.db,
         overallMastery: snapshot.overallMastery,
         questions: snapshot.questions,
         report: snapshot.report,
@@ -130,99 +129,256 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
         ui.setSelectedMaterialId(snapshot.db.materials[0].id);
       }
     } catch (err) {
-      set({
-        loading: false,
-        error: err instanceof Error ? err.message : "加载工作台失败",
-      });
+      try {
+        const snapshot = await loadWorkspaceSnapshot();
+        set({
+          db: snapshot.db,
+          overallMastery: snapshot.overallMastery,
+          questions: snapshot.questions,
+          report: snapshot.report,
+          loading: false,
+        });
+      } catch {
+        set({
+          loading: false,
+          error: err instanceof Error ? err.message : "加载工作台失败",
+        });
+      }
     }
   },
 
   refreshReport: async () => {
+    try {
+      const res = await fetch("/api/report", { cache: "no-store" });
+      if (res.ok) {
+        const report = (await res.json()) as ReportData;
+        set({ report });
+        return;
+      }
+    } catch {
+      // Fallback to local computation
+    }
     const currentDb = get().db;
     if (!currentDb) return;
     set({ report: computeReportData(currentDb) });
   },
 
   toggleTodayTask: async (taskId, nextCompleted) => {
-    const res = await toggleTodayTaskInIDB(taskId, nextCompleted);
-    if (!res.ok) {
-      useUIStore.getState().notify(res.error);
-      return;
-    }
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ completed: nextCompleted }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "更新任务状态失败");
+        return;
+      }
 
-    set({ db: res.db, report: res.report });
-    useUIStore
-      .getState()
-      .notify(nextCompleted ? "已完成今日任务，专注时长已同步" : "已恢复任务为未完成");
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                todayTasks: data.todayTasks ?? state.db.todayTasks,
+                profile: data.profile ?? state.db.profile,
+                weeklyRhythm: data.weeklyRhythm ?? state.db.weeklyRhythm,
+              },
+              report: data.report ?? state.report,
+            }
+          : state,
+      );
+      useUIStore
+        .getState()
+        .notify(nextCompleted ? "已完成今日任务，专注时长已同步" : "已恢复任务为未完成");
+    } catch {
+      useUIStore.getState().notify("网络异常，更新任务状态失败");
+    }
   },
 
   submitQuickCheck: async (answer) => {
-    const res = await submitDiagnosisQuickCheckInIDB(answer);
-    set({
-      db: res.db,
-      overallMastery: res.overallMastery,
-      report: res.report,
-    });
-    useUIStore
-      .getState()
-      .notify(
-        res.db.diagnosisCheck.correct
-          ? "判断正确，掌握度与置信度已更新"
-          : "已记录错因并刷新诊断证据",
+    try {
+      const res = await fetch("/api/diagnosis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "submit", answer }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "提交诊断检查失败");
+        return;
+      }
+
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                knowledgePoints: data.knowledgePoints ?? state.db.knowledgePoints,
+                evidence: data.evidence ?? state.db.evidence,
+                diagnosisCheck: data.diagnosisCheck ?? state.db.diagnosisCheck,
+              },
+              overallMastery: data.overallMastery ?? state.overallMastery,
+              report: data.report ?? state.report,
+            }
+          : state,
       );
+      useUIStore
+        .getState()
+        .notify(
+          data.diagnosisCheck?.correct
+            ? "判断正确，掌握度与置信度已更新"
+            : "已记录错因并刷新诊断证据",
+        );
+    } catch {
+      useUIStore.getState().notify("网络异常，提交诊断检查失败");
+    }
   },
 
   submitTutorCheck: async (answer) => {
-    const res = await submitTutorCheckInIDB(answer);
-    set({
-      db: res.db,
-      overallMastery: res.overallMastery,
-      report: res.report,
-    });
-    useUIStore
-      .getState()
-      .notify(
-        res.db.tutor.understandingCorrect
-          ? "理解检查通过，已写入掌握证据"
-          : "已记录作答并提供针对性解析",
+    try {
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "check", answer }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "提交理解检查失败");
+        return;
+      }
+
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                tutor: data.tutor ?? state.db.tutor,
+                knowledgePoints: data.knowledgePoints ?? state.db.knowledgePoints,
+                evidence: data.evidence ?? state.db.evidence,
+              },
+              overallMastery: data.overallMastery ?? state.overallMastery,
+              report: data.report ?? state.report,
+            }
+          : state,
       );
+      useUIStore
+        .getState()
+        .notify(
+          data.tutor?.understandingCorrect
+            ? "理解检查通过，已写入掌握证据"
+            : "已记录作答并提供针对性解析",
+        );
+    } catch {
+      useUIStore.getState().notify("网络异常，提交理解检查失败");
+    }
   },
 
   queueTutorReview: async () => {
-    const res = await queueTutorReviewInIDB();
-    set({ db: res.db });
-    useUIStore.getState().notify("已加入明日间隔复习队列");
+    try {
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "queue_review" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "加入复习队列失败");
+        return;
+      }
+
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                tutor: data.tutor ?? state.db.tutor,
+                auditEvents: data.auditEvents ?? state.db.auditEvents,
+              },
+            }
+          : state,
+      );
+      useUIStore.getState().notify("已加入明日间隔复习队列");
+    } catch {
+      useUIStore.getState().notify("网络异常，加入复习队列失败");
+    }
   },
 
   uploadMaterials: async (files) => {
-    const res = await uploadMaterialsInIDB(files);
-    if (!res.ok) {
-      useUIStore.getState().notify(res.error);
+    const list = Array.from(files).filter((f) => f.name?.trim());
+    if (!list.length) {
+      useUIStore.getState().notify("请至少上传一份有效资料");
       return;
     }
 
-    set({ db: res.db });
-    if (res.created[0]?.id) {
-      useUIStore.getState().setSelectedMaterialId(res.created[0].id);
+    try {
+      const llmStore = await loadLLMStoreFull().catch(() => null);
+      const formData = new FormData();
+      list.slice(0, 4).forEach((file) => formData.append("files", file));
+      if (llmStore) {
+        formData.append("llmStore", JSON.stringify(llmStore));
+      }
+
+      const res = await fetch("/api/materials", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "资料解析失败，请稍后重试");
+        return;
+      }
+
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                materials: data.materials ?? state.db.materials,
+                notifications: data.notifications ?? state.db.notifications,
+              },
+            }
+          : state,
+      );
+      if (data.created?.[0]?.id) {
+        useUIStore.getState().setSelectedMaterialId(data.created[0].id);
+      }
+      useUIStore
+        .getState()
+        .notify(`已解析 ${data.created?.length ?? list.length} 份学习资料并建立引用索引`);
+    } catch {
+      useUIStore.getState().notify("网络异常，资料上传失败");
     }
-    useUIStore
-      .getState()
-      .notify(`已解析 ${res.created.length} 份学习资料并建立引用索引`);
   },
 
   deleteMaterial: async (id) => {
-    const res = await deleteMaterialInIDB(id);
-    if (!res.ok) {
-      useUIStore.getState().notify(res.error);
-      return;
-    }
+    try {
+      const res = await fetch(`/api/materials/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "删除资料失败");
+        return;
+      }
 
-    set({ db: res.db });
-    const ui = useUIStore.getState();
-    if (ui.selectedMaterialId === id) {
-      ui.setSelectedMaterialId(res.db.materials[0]?.id ?? "");
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                materials: data.materials ?? state.db.materials,
+              },
+            }
+          : state,
+      );
+      const ui = useUIStore.getState();
+      if (ui.selectedMaterialId === id) {
+        ui.setSelectedMaterialId(data.materials?.[0]?.id ?? "");
+      }
+      ui.notify("已删除资料并移除索引");
+    } catch {
+      useUIStore.getState().notify("网络异常，删除资料失败");
     }
-    ui.notify("已删除资料并移除索引");
   },
 
   generateStudyPlan: async ({ files, materialIds, goal, targetDays, dailyMinutes, level }) => {
@@ -265,7 +421,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
             }
           : state,
       );
-      useUIStore.getState().notify("AI 已解析文档并生成个性化学习计划");
+      useUIStore.getState().notify("AI 已按 Schema 规范解析文档并生成学习计划");
       return (data.plan as StudyPlan) ?? null;
     } catch {
       useUIStore.getState().notify("网络异常，生成学习计划失败");
@@ -318,6 +474,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
               studyPlans: data.studyPlans ?? state.db.studyPlans,
               todayTasks: data.todayTasks ?? state.db.todayTasks,
             },
+            report: data.report ?? state.report,
           }
         : state,
     );
@@ -346,14 +503,42 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   },
 
   completeAssessment: async (answers, elapsedSeconds) => {
-    const res = await completeAssessmentInIDB(answers, elapsedSeconds);
-    set({
-      db: res.db,
-      overallMastery: res.overallMastery,
-      report: res.report,
-    });
-    useUIStore.getState().notify(`测评已完成，掌握度 +${res.masteryDelta}%`);
-    return { masteryDelta: res.masteryDelta };
+    try {
+      const res = await fetch("/api/assessment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "submit", answers, elapsedSeconds }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "提交测评失败");
+        return null;
+      }
+
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                assessmentHistory: data.assessmentHistory ?? state.db.assessmentHistory,
+                knowledgePoints: data.knowledgePoints ?? state.db.knowledgePoints,
+                evidence: data.evidence ?? state.db.evidence,
+                todayTasks: data.todayTasks ?? state.db.todayTasks,
+                profile: data.profile ?? state.db.profile,
+                auditEvents: data.auditEvents ?? state.db.auditEvents,
+              },
+              overallMastery: data.overallMastery ?? state.overallMastery,
+              report: data.report ?? state.report,
+            }
+          : state,
+      );
+      const masteryDelta = Number(data.masteryDelta ?? 0);
+      useUIStore.getState().notify(`测评已完成，掌握度 +${masteryDelta}%`);
+      return { masteryDelta };
+    } catch {
+      useUIStore.getState().notify("网络异常，测评提交失败");
+      return null;
+    }
   },
 
   openHumanChallenge: () => {
@@ -368,6 +553,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       humanChallengeOpen: false,
       pendingChatRequest: null,
     });
+    useUIStore.getState().setAgentPanelOpen(true);
     if (pending) {
       void get().sendChatMessage(pending.raw, pending.view);
     }
@@ -380,6 +566,18 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     });
   },
 
+  resetHumanVerification: () => {
+    set({
+      humanAuthToken: null,
+      humanAuthExpiresAt: null,
+      humanChallengeOpen: false,
+      pendingChatRequest: null,
+    });
+    if (typeof window !== "undefined") {
+      void fetch("/api/chat/verify", { method: "DELETE" }).catch(() => {});
+    }
+  },
+
   sendChatMessage: async (raw, view) => {
     const text = raw.trim();
     if (!text || get().isStreaming) return;
@@ -388,15 +586,18 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     if (!currentDb) return;
 
     const { humanAuthToken, humanAuthExpiresAt } = get();
-    const isTokenValid =
+    const tokenValid =
       Boolean(humanAuthToken) &&
       typeof humanAuthExpiresAt === "number" &&
       humanAuthExpiresAt > Date.now();
 
-    if (!isTokenValid) {
+    if (!tokenValid) {
+      // Gate before expanding the agent sidebar: prompt verification dialog first.
       set({
-        pendingChatRequest: { raw: text, view },
+        humanAuthToken: null,
+        humanAuthExpiresAt: null,
         humanChallengeOpen: true,
+        pendingChatRequest: { raw: text, view },
       });
       return;
     }
@@ -430,12 +631,12 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     );
 
     try {
-      const llmStore = await loadLLMStoreFull();
+      const llmStore = await loadLLMStoreFull().catch(() => undefined);
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-human-auth": humanAuthToken!,
+          "x-human-auth": humanAuthToken as string,
         },
         body: JSON.stringify({
           message: text,
@@ -448,12 +649,13 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       });
 
       if (res.status === 403) {
+        useUIStore.getState().setAgentPanelOpen(false);
         set((state) => ({
           isStreaming: false,
           humanAuthToken: null,
           humanAuthExpiresAt: null,
-          pendingChatRequest: { raw: text, view },
           humanChallengeOpen: true,
+          pendingChatRequest: { raw: text, view },
           db: state.db
             ? {
                 ...state.db,
@@ -471,20 +673,22 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       const contentType = res.headers.get("content-type") ?? "";
       if (!contentType.includes("text/event-stream")) {
         const data = (await res.json()) as {
+          messages?: AgentMessage[];
           userMessage: AgentMessage;
           assistantMessage: AgentMessage;
         };
-        const persistedMessages = await appendChatMessagesInIDB(
-          data.userMessage,
-          data.assistantMessage,
-        );
         set((state) =>
           state.db
             ? {
                 isStreaming: false,
                 db: {
                   ...state.db,
-                  messages: persistedMessages,
+                  messages:
+                    data.messages ?? [
+                      ...state.db.messages.filter((m) => m.id !== optimisticUserId),
+                      data.userMessage,
+                      data.assistantMessage,
+                    ],
                 },
               }
             : { isStreaming: false },
@@ -496,13 +700,6 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       const decoder = new TextDecoder();
       let buffer = "";
       let activeAssistantId = optimisticAssistantId;
-      let resolvedUserMsg: AgentMessage = {
-        id: optimisticUserId,
-        role: "user",
-        body: text,
-        createdAt: timeLabel,
-      };
-      let resolvedAssistantMsg: AgentMessage | null = null;
 
       const processBlock = (block: string) => {
         const lines = block.split("\n");
@@ -530,9 +727,6 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
 
         if (eventType === "meta") {
           activeAssistantId = payload.assistantId ?? optimisticAssistantId;
-          if (payload.userMessage) {
-            resolvedUserMsg = payload.userMessage;
-          }
           set((state) => {
             if (!state.db) return state;
             const replaced = state.db.messages.map((m) =>
@@ -572,7 +766,6 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
           });
         } else if (eventType === "done" && payload.assistantMessage) {
           const finalMsg = payload.assistantMessage;
-          resolvedAssistantMsg = finalMsg;
           set((state) => {
             if (!state.db) return state;
             return {
@@ -602,22 +795,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
         processBlock(buffer);
       }
 
-      if (resolvedAssistantMsg) {
-        const persistedMessages = await appendChatMessagesInIDB(
-          resolvedUserMsg,
-          resolvedAssistantMsg,
-        );
-        set((state) =>
-          state.db
-            ? {
-                isStreaming: false,
-                db: { ...state.db, messages: persistedMessages },
-              }
-            : { isStreaming: false },
-        );
-      } else {
-        set({ isStreaming: false });
-      }
+      set({ isStreaming: false });
     } catch {
       set({ isStreaming: false });
       useUIStore.getState().notify("伴学助手暂时不可用，请稍后重试");
@@ -625,61 +803,122 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   },
 
   submitChatFeedback: async (messageId, feedback) => {
-    const messages = await submitChatFeedbackInIDB(messageId, feedback);
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              messages,
-            },
-          }
-        : state,
-    );
-    useUIStore
-      .getState()
-      .notify(feedback === "helpful" ? "感谢反馈，已记录为有效讲解" : "已记录反馈，将优化后续回答");
+    try {
+      const res = await fetch("/api/chat", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId, feedback }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "提交反馈失败");
+        return;
+      }
+
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                messages: data.messages ?? state.db.messages,
+              },
+            }
+          : state,
+      );
+      useUIStore
+        .getState()
+        .notify(feedback === "helpful" ? "感谢反馈，已记录为有效讲解" : "已记录反馈，将优化后续回答");
+    } catch {
+      useUIStore.getState().notify("网络异常，提交反馈失败");
+    }
   },
 
   clearChat: async () => {
-    const messages = await clearChatInIDB();
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              messages,
-            },
-          }
-        : state,
-    );
-    useUIStore.getState().notify("已清空当前会话");
+    try {
+      const res = await fetch("/api/chat", { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "清空会话失败");
+        return;
+      }
+
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                messages: data.messages ?? state.db.messages,
+              },
+            }
+          : state,
+      );
+      useUIStore.getState().notify("已清空当前会话");
+    } catch {
+      useUIStore.getState().notify("网络异常，清空会话失败");
+    }
   },
 
   markNotificationRead: async (notificationId) => {
-    const { db, overallMastery } = await markNotificationReadInIDB(notificationId);
-    set({ db, overallMastery });
+    const res = await fetch("/api/workspace", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "markNotificationRead", notificationId }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const { overallMastery, report, ...db } = data;
+    set({ db, overallMastery, report });
   },
 
   markAllNotificationsRead: async () => {
-    const { db, overallMastery } = await markAllNotificationsReadInIDB();
-    set({ db, overallMastery });
+    const res = await fetch("/api/workspace", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "markAllNotificationsRead" }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const { overallMastery, report, ...db } = data;
+    set({ db, overallMastery, report });
     useUIStore.getState().notify("通知已全部标记为已读");
   },
 
   saveSettings: async (payload) => {
-    const { db, overallMastery, report } = await saveProfileSettingsInIDB(
-      payload.profile,
-    );
+    const res = await fetch("/api/workspace", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: payload.profile }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      useUIStore.getState().notify(data.error ?? "保存设置失败");
+      return;
+    }
+    const { overallMastery, report, ...db } = data;
     set({ db, overallMastery, report });
     useUIStore.getState().notify("学习画像与偏好已保存");
   },
 
   resetWorkspace: async () => {
-    const { db, overallMastery, report } = await resetWorkspaceInIDB();
-    set({ db, overallMastery, report });
+    const res = await fetch("/api/workspace", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reset" }),
+    });
+    if (!res.ok) {
+      useUIStore.getState().notify("重置工作台失败");
+      return;
+    }
+    const data = await res.json();
+    const { overallMastery, questions, report, ...db } = data;
+    set({
+      db: { ...db, studyPlans: db.studyPlans ?? [] },
+      overallMastery,
+      questions,
+      report,
+    });
     const ui = useUIStore.getState();
-    if (db.materials[0]?.id) {
+    if (db.materials?.[0]?.id) {
       ui.setSelectedMaterialId(db.materials[0].id);
     }
     ui.notify("已重置为初始演示数据");

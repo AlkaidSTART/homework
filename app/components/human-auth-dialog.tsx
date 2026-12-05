@@ -44,6 +44,7 @@ export function HumanAuthDialog({
     let active = true;
 
     const loadChallenge = async () => {
+      setLoadingChallenge(true);
       try {
         const res = await fetch("/api/chat/challenge", { cache: "no-store" });
         if (!res.ok) {
@@ -58,7 +59,7 @@ export function HumanAuthDialog({
         }
       } catch {
         if (active) {
-          setError("获取加法验证题失败，请点击换一题重试");
+          setError("题目加载失败，请点击换一题重试");
           setLoadingChallenge(false);
         }
       }
@@ -120,7 +121,7 @@ export function HumanAuthDialog({
       };
 
       if (!res.ok || !data.ok || !data.humanToken || !data.expiresAt) {
-        setError(data.error ?? "验证未通过，请重新计算");
+        setError(data.error ?? "结果不正确，请重试");
         if (data.expired) {
           requestNewChallenge();
         } else {
@@ -152,27 +153,24 @@ export function HumanAuthDialog({
             role="dialog"
             aria-modal="true"
             aria-labelledby="human-auth-title"
-            className="w-full max-w-[420px] overflow-hidden rounded-[22px] border border-line-strong bg-paper text-ink shadow-md"
+            className="w-full max-w-[392px] overflow-hidden rounded-[22px] border border-line-strong bg-paper text-ink shadow-md"
             initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 6 }}
             transition={SPRING_SNAPPY}
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-line px-5 pt-5 pb-4">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-mint text-emerald">
-                  <Icon name="lock" size={17} />
+            <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
+              <div className="flex items-center gap-3">
+                <span className="grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-mint text-emerald">
+                  <Icon name="lock" size={16} />
                 </span>
                 <div>
-                  <h2
-                    id="human-auth-title"
-                    className="m-0 text-[15.5px] font-bold text-ink"
-                  >
-                    人机验证 · 防 AI 盗刷
+                  <h2 id="human-auth-title" className="m-0 text-[15px] font-bold text-ink">
+                    人机验证
                   </h2>
-                  <p className="mt-1 mb-0 text-[12.5px] leading-[1.5] text-muted">
-                    调用伴学智能体前，请先完成下方简单加法题以确认你是人类。
+                  <p className="m-0 mt-0.5 text-[12px] text-muted">
+                    完成验证后即可展开伴学助手
                   </p>
                 </div>
               </div>
@@ -186,41 +184,31 @@ export function HumanAuthDialog({
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="px-5 py-4">
+            <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5">
               {pendingPrompt && (
-                <div className="mb-3.5 flex items-center gap-2 rounded-[10px] border border-line bg-surface-subtle px-3 py-2 text-[12px] text-muted">
+                <div className="flex items-center gap-2 rounded-[10px] border border-line bg-surface-subtle px-3 py-2 text-[12px] text-muted">
                   <Icon name="sparkles" size={13} className="flex-none text-emerald" />
-                  <span className="truncate">
-                    验证后将自动发送：「{pendingPrompt}」
-                  </span>
+                  <span className="truncate">验证后发送：「{pendingPrompt}」</span>
                 </div>
               )}
 
-              <div className="mb-3.5 flex items-center justify-between gap-3 rounded-[14px] border border-[var(--line-tint)] bg-surface-tint px-4 py-3.5">
-                <div className="min-w-0">
-                  <span className="block text-[11px] font-semibold tracking-[0.04em] text-muted">
-                    请计算以下加法结果
-                  </span>
-                  <div className="mt-1 font-mono text-[24px] font-bold tracking-[0.04em] text-ink">
-                    {loadingChallenge || !challenge ? "加载题目中…" : challenge.question}
-                  </div>
-                </div>
+              <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--line-tint)] bg-surface-tint px-4 py-3.5">
+                <span className="font-mono text-[24px] font-bold tracking-[0.04em] text-ink">
+                  {loadingChallenge || !challenge ? "出题中…" : challenge.question}
+                </span>
                 <button
                   type="button"
                   onClick={requestNewChallenge}
                   disabled={loadingChallenge || verifying}
-                  className="inline-flex h-9 flex-none items-center gap-1.5 rounded-[10px] border border-line bg-paper px-3 text-[12px] font-medium text-ink-soft transition-colors duration-150 hover:bg-surface-hover hover:text-ink disabled:opacity-50"
-                  title="换一道加法题"
+                  className="inline-flex h-8 flex-none items-center gap-1.5 rounded-[9px] border border-line bg-paper px-2.5 text-[12px] font-medium text-ink-soft transition-colors duration-150 hover:bg-surface-hover hover:text-ink disabled:opacity-50"
+                  title="换一道题目"
                 >
-                  <Icon name="refresh" size={13} />
+                  <Icon name="refresh" size={12} />
                   <span>换一题</span>
                 </button>
               </div>
 
-              <label className="block">
-                <span className="mb-1.5 block text-[12px] font-semibold text-ink-soft">
-                  输入答案
-                </span>
+              <div className="flex items-center gap-2.5">
                 <input
                   ref={inputRef}
                   type="text"
@@ -232,39 +220,29 @@ export function HumanAuthDialog({
                     setAnswer(event.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="请输入计算结果（数字）"
+                  placeholder="输入计算结果"
+                  aria-label="输入加法验证结果"
                   disabled={loadingChallenge || verifying}
-                  className="w-full rounded-[12px] border border-line-strong bg-paper px-3.5 py-2.5 font-mono text-[15px] text-ink outline-none transition-[border-color,box-shadow] duration-150 placeholder:font-sans placeholder:text-[13px] placeholder:text-muted-light focus:border-emerald focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--emerald)_16%,transparent)]"
+                  className="h-10 min-w-0 flex-1 rounded-[11px] border border-line-strong bg-paper px-3.5 font-mono text-[15px] text-ink outline-none transition-[border-color,box-shadow] duration-150 placeholder:font-sans placeholder:text-[13px] placeholder:text-muted-light focus:border-emerald focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--emerald)_16%,transparent)]"
                 />
-              </label>
+                <button
+                  type="submit"
+                  className="button primary h-10 flex-none px-4"
+                  disabled={loadingChallenge || verifying || !challenge || !answer.trim()}
+                >
+                  {verifying ? "验证中…" : "验证并展开"}
+                </button>
+              </div>
 
               {error && (
                 <p
                   role="alert"
-                  className="mt-2.5 mb-0 flex items-center gap-1.5 text-[12px] font-medium text-red"
+                  className="m-0 flex items-center gap-1.5 text-[12px] font-medium text-red"
                 >
-                  <Icon name="alert" size={13} />
+                  <Icon name="alert" size={13} className="flex-none" />
                   <span>{error}</span>
                 </p>
               )}
-
-              <div className="mt-4 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  className="button secondary compact"
-                  onClick={onClose}
-                  disabled={verifying}
-                >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  className="button primary compact"
-                  disabled={loadingChallenge || verifying || !challenge || !answer.trim()}
-                >
-                  {verifying ? "验证中…" : "验证并继续"}
-                </button>
-              </div>
             </form>
           </motion.div>
         </motion.div>

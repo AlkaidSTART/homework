@@ -52,7 +52,6 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const toggleNotifications = useUIStore((s) => s.toggleNotifications);
   const setSettingsOpen = useUIStore((s) => s.setSettingsOpen);
   const setAgentPanelOpen = useUIStore((s) => s.setAgentPanelOpen);
-  const toggleAgentPanel = useUIStore((s) => s.toggleAgentPanel);
   const setAgentPanelWidth = useUIStore((s) => s.setAgentPanelWidth);
   const openMaterialCitation = useUIStore((s) => s.openMaterialCitation);
   const closeAllOverlays = useUIStore((s) => s.closeAllOverlays);
@@ -78,11 +77,13 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const completeAssessment = useWorkspaceStore((s) => s.completeAssessment);
   const sendChatMessage = useWorkspaceStore((s) => s.sendChatMessage);
   const humanAuthToken = useWorkspaceStore((s) => s.humanAuthToken);
+  const humanAuthExpiresAt = useWorkspaceStore((s) => s.humanAuthExpiresAt);
   const humanChallengeOpen = useWorkspaceStore((s) => s.humanChallengeOpen);
   const pendingChatRequest = useWorkspaceStore((s) => s.pendingChatRequest);
   const openHumanChallenge = useWorkspaceStore((s) => s.openHumanChallenge);
   const completeHumanVerification = useWorkspaceStore((s) => s.completeHumanVerification);
   const cancelHumanVerification = useWorkspaceStore((s) => s.cancelHumanVerification);
+  const resetHumanVerification = useWorkspaceStore((s) => s.resetHumanVerification);
   const submitChatFeedback = useWorkspaceStore((s) => s.submitChatFeedback);
   const clearChat = useWorkspaceStore((s) => s.clearChat);
   const markNotificationRead = useWorkspaceStore((s) => s.markNotificationRead);
@@ -90,7 +91,32 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const saveSettings = useWorkspaceStore((s) => s.saveSettings);
   const resetWorkspace = useWorkspaceStore((s) => s.resetWorkspace);
 
+  const isHumanVerified =
+    Boolean(humanAuthToken) && typeof humanAuthExpiresAt === "number";
+  const effectiveAgentPanelOpen = agentPanelOpen && isHumanVerified;
+
+  useEffect(() => {
+    if (!humanAuthToken || typeof humanAuthExpiresAt !== "number") return;
+    const remaining = humanAuthExpiresAt - Date.now();
+    if (remaining <= 0) {
+      resetHumanVerification();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      resetHumanVerification();
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [humanAuthToken, humanAuthExpiresAt, resetHumanVerification]);
+
   const prevPathnameRef = useRef(pathname);
+  const prevAgentPanelOpenRef = useRef(effectiveAgentPanelOpen);
+
+  useEffect(() => {
+    if (prevAgentPanelOpenRef.current && !effectiveAgentPanelOpen) {
+      resetHumanVerification();
+    }
+    prevAgentPanelOpenRef.current = effectiveAgentPanelOpen;
+  }, [effectiveAgentPanelOpen, resetHumanVerification]);
 
   useEffect(() => {
     void hydrate();
@@ -147,6 +173,32 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
       : currentView);
   const activeView: ViewId = ROUTE_BY_ID[resolvedView] ? resolvedView : "today";
 
+  const handleToggleAgentPanel = useCallback(() => {
+    if (effectiveAgentPanelOpen) {
+      setAgentPanelOpen(false);
+      return;
+    }
+    if (humanChallengeOpen) {
+      cancelHumanVerification();
+      return;
+    }
+    const { humanAuthToken: token, humanAuthExpiresAt: expiresAt } =
+      useWorkspaceStore.getState();
+    const valid =
+      Boolean(token) && typeof expiresAt === "number" && expiresAt > Date.now();
+    if (valid) {
+      setAgentPanelOpen(true);
+    } else {
+      openHumanChallenge();
+    }
+  }, [
+    effectiveAgentPanelOpen,
+    humanChallengeOpen,
+    setAgentPanelOpen,
+    cancelHumanVerification,
+    openHumanChallenge,
+  ]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -154,7 +206,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         toggleCommandPalette();
       } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
         event.preventDefault();
-        toggleAgentPanel();
+        handleToggleAgentPanel();
       } else if (event.key === "Escape") {
         setMobileNavOpen(false);
         closeAllOverlays();
@@ -162,15 +214,21 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleCommandPalette, toggleAgentPanel, closeAllOverlays]);
+  }, [toggleCommandPalette, handleToggleAgentPanel, closeAllOverlays]);
 
   const askAgent = (prompt: string) => {
-    setAgentPanelOpen(true);
+    const { humanAuthToken: token, humanAuthExpiresAt: expiresAt } =
+      useWorkspaceStore.getState();
+    const valid =
+      Boolean(token) && typeof expiresAt === "number" && expiresAt > Date.now();
+    if (valid) {
+      setAgentPanelOpen(true);
+    }
     void sendChatMessage(prompt, activeView);
   };
 
-  const gridColsClass = agentPanelOpen
-    ? "grid-cols-1 md:grid-cols-[minmax(0,1fr)_min(var(--agent-w),45vw)] lg:grid-cols-[224px_minmax(0,1fr)_min(var(--agent-w),38vw)] xl:grid-cols-[224px_minmax(0,1fr)_var(--agent-w)]"
+  const gridColsClass = effectiveAgentPanelOpen
+    ? "grid-cols-1 md:grid-cols-[minmax(0,1fr)_min(var(--agent-w),48vw)] lg:grid-cols-[224px_minmax(0,1fr)_min(var(--agent-w),44vw)] xl:grid-cols-[224px_minmax(0,1fr)_var(--agent-w)]"
     : "grid-cols-1 md:grid-cols-[minmax(0,1fr)_0px] lg:grid-cols-[224px_minmax(0,1fr)_0px] xl:grid-cols-[224px_minmax(0,1fr)_0px]";
 
   const shellStyle = {
@@ -416,7 +474,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
           <div className="relative flex items-center gap-2">
             <button
               className={`relative flex h-[34px] items-center gap-2 rounded-[10px] border border-line bg-paper text-[12.5px] text-muted shadow-xs transition-colors duration-150 hover:border-line-strong hover:text-ink ${
-                agentPanelOpen
+                effectiveAgentPanelOpen
                   ? "w-[34px] justify-center px-0 xl:w-[204px] xl:justify-start xl:px-2.5"
                   : "justify-start px-2.5 sm:w-[204px]"
               }`}
@@ -428,14 +486,14 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
               <Icon name="search" size={15} />
               <span
                 className={`hidden flex-1 text-left ${
-                  agentPanelOpen ? "xl:inline" : "sm:inline"
+                  effectiveAgentPanelOpen ? "xl:inline" : "sm:inline"
                 }`}
               >
                 搜索知识点或资料…
               </span>
               <kbd
                 className={`hidden rounded-[5px] border border-line bg-surface-subtle px-[5px] py-[1px] font-mono text-[11px] text-muted ${
-                  agentPanelOpen ? "xl:inline" : "sm:inline"
+                  effectiveAgentPanelOpen ? "xl:inline" : "sm:inline"
                 }`}
               >
                 ⌘K
@@ -456,19 +514,19 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
 
             <button
               className={`relative inline-flex h-[34px] items-center gap-[6px] rounded-[10px] border px-3 text-[12.5px] font-semibold transition-all duration-[160ms] ${
-                agentPanelOpen
+                effectiveAgentPanelOpen
                   ? "border-line-strong bg-paper text-ink shadow-xs hover:bg-surface-hover [&>svg:first-child]:text-accent"
                   : "border-transparent bg-forest text-white shadow-xs hover:bg-forest-2 [&>svg:first-child]:text-[#ffd000]"
               }`}
               type="button"
-              aria-expanded={agentPanelOpen}
-              aria-label={agentPanelOpen ? "收起伴学助手" : "展开伴学助手"}
-              title={agentPanelOpen ? "收起伴学助手 (⌘J)" : "展开伴学助手 (⌘J)"}
-              onClick={toggleAgentPanel}
+              aria-expanded={effectiveAgentPanelOpen}
+              aria-label={effectiveAgentPanelOpen ? "收起伴学助手" : "展开伴学助手"}
+              title={effectiveAgentPanelOpen ? "收起伴学助手 (⌘J)" : "展开伴学助手 (⌘J)"}
+              onClick={handleToggleAgentPanel}
             >
               <Icon name="sparkles" size={14} />
               <span className="hidden sm:inline">伴学助手</span>
-              <Icon name={agentPanelOpen ? "panelRightClose" : "panelRightOpen"} size={14} />
+              <Icon name={effectiveAgentPanelOpen ? "panelRightClose" : "panelRightOpen"} size={14} />
             </button>
 
             <NotificationPopover
@@ -571,13 +629,12 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
       </main>
 
       <AgentPanel
-        open={agentPanelOpen}
+        open={effectiveAgentPanelOpen}
         width={agentPanelWidth}
         currentView={activeView}
         messages={db.messages}
         isStreaming={isStreaming}
-        isHumanVerified={Boolean(humanAuthToken)}
-        onRequestVerify={openHumanChallenge}
+        isHumanVerified={isHumanVerified}
         onSend={(message) => void sendChatMessage(message, activeView)}
         onFeedback={(messageId, feedback) => void submitChatFeedback(messageId, feedback)}
         onClear={() => void clearChat()}
@@ -592,7 +649,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         pendingPrompt={pendingChatRequest?.raw}
         onVerified={(token, expiresAt) => {
           completeHumanVerification(token, expiresAt);
-          notify("人机验证通过，已解锁智能体对话");
+          notify("人机验证通过，已展开伴学助手");
         }}
         onClose={cancelHumanVerification}
       />

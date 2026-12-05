@@ -10,10 +10,29 @@ import {
 } from "@/lib/study-plan-engine";
 import type { StudyMaterial } from "@/lib/types";
 
-export async function GET() {
+export async function GET(request: Request) {
   await connection();
+  const { searchParams } = new URL(request.url);
+  const q = (searchParams.get("q") ?? "").trim().toLowerCase();
+  const format = (searchParams.get("format") ?? "").trim().toUpperCase();
+
   const db = await readDb();
-  return NextResponse.json({ materials: db.materials });
+  let materials = db.materials;
+
+  if (format) {
+    materials = materials.filter((m) => m.format.toUpperCase() === format);
+  }
+
+  if (q) {
+    materials = materials.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.quote.toLowerCase().includes(q) ||
+        m.concepts.some((c) => c.toLowerCase().includes(q)),
+    );
+  }
+
+  return NextResponse.json({ materials, total: materials.length });
 }
 
 export async function POST(request: Request) {

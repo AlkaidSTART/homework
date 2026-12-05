@@ -113,4 +113,31 @@ export const StudyPlanPatchSchema = z.discriminatedUnion("action", [
     title: z.string().trim().min(2, "计划标题至少 2 个字").max(60).optional(),
     goal: z.string().trim().min(2, "学习目标至少 2 个字").max(240).optional(),
   }),
+  z.object({
+    action: z.literal("addTask"),
+    stageId: z.string().min(1, "缺少 stageId"),
+    title: z.string().trim().min(2, "任务标题至少 2 个字").max(80),
+    type: StudyPlanTaskTypeSchema.optional().default("实战"),
+    durationMinutes: z.coerce.number().int().min(10).max(120).optional().default(20),
+    deliverable: z.string().trim().min(2).max(120).optional().default("完成对应微练习并记录笔记"),
+    sourceDocName: z.string().trim().max(120).optional(),
+  }),
+  z.object({
+    action: z.literal("updateTask"),
+    stageId: z.string().min(1, "缺少 stageId"),
+    taskId: z.string().min(1, "缺少 taskId"),
+    title: z.string().trim().min(2).max(80).optional(),
+    type: StudyPlanTaskTypeSchema.optional(),
+    durationMinutes: z.coerce.number().int().min(10).max(120).optional(),
+    deliverable: z.string().trim().min(2).max(120).optional(),
+  }),
+  z.object({
+    action: z.literal("deleteTask"),
+    stageId: z.string().min(1, "缺少 stageId"),
+    taskId: z.string().min(1, "缺少 taskId"),
+  }),
+  z.object({
+    action: z.literal("replan"),
+    reason: z.string().trim().max(240).optional(),
+  }),
 ]);

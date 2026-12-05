@@ -1,5 +1,7 @@
 import { NextResponse, connection } from "next/server";
+import type { LLMStoreData } from "@/lib/llm-types";
 import { formatZodError, UpdateMaterialSchema } from "@/lib/schemas";
+import { executeStructuredSkill, materialAnalyzerSkill } from "@/lib/skills";
 import { mutateDb, readDb } from "@/lib/store";
 
 export async function GET(
@@ -31,13 +33,71 @@ export async function PATCH(
       );
     }
 
+    const body = parsed.data;
+
+    if (body.action === "reanalyze") {
+      const currentDb = await readDb();
+      const target = currentDb.materials.find((m) => m.id === id);
+      if (!target) {
+        return NextResponse.json({ error: "未找到该资料" }, { status: 404 });
+      }
+
+      const content =
+        body.content?.trim() ||
+        [
+          `资料名称：${target.name}`,
+          `已有知识点：${target.concepts.join("、")}`,
+          `当前摘录（${target.quotePage}）：${target.quote}`,
+        ].join("\n");
+
+      const execution = await executeStructuredSkill(
+        materialAnalyzerSkill,
+        {
+          name: target.name,
+          format: target.format,
+          sizeBytes: 120000,
+          sizeLabel: target.size,
+          content,
+        },
+        { llmStore: body.llmStore as LLMStoreData | undefined },
+      );
+
+      const { db, result } = await mutateDb((draft) => {
+        const item = draft.materials.find((m) => m.id === id);
+        if (!item) return { error: "未找到该资料", status: 404 as const };
+        item.coverage = execution.data.coverage;
+        item.concepts = execution.data.concepts;
+        item.quote = execution.data.quote;
+        item.quotePage = execution.data.quotePage;
+        item.status = "ready";
+        draft.auditEvents.unshift({
+          id: `aud-mat-reanalyze-${Date.now()}`,
+          action: "material.reanalyzed",
+          detail: `通过 ${execution.skillId} 重新索引资料「${item.name}」（${execution.modelLabel}）`,
+          ruleVersion: `skill-${execution.skillVersion}`,
+          createdAt: new Date().toISOString(),
+        });
+        return { material: item, status: 200 as const };
+      });
+
+      if ("error" in result) {
+        return NextResponse.json({ error: result.error }, { status: result.status });
+      }
+
+      return NextResponse.json({
+        material: result.material,
+        materials: db.materials,
+        modelLabel: execution.modelLabel,
+      });
+    }
+
     const { db, result } = await mutateDb((draft) => {
       const target = draft.materials.find((m) => m.id === id);
       if (!target) return { error: "未找到该资料", status: 404 as const };
-      if (parsed.data.name !== undefined) target.name = parsed.data.name;
-      if (parsed.data.concepts !== undefined) target.concepts = parsed.data.concepts;
-      if (parsed.data.quote !== undefined) target.quote = parsed.data.quote;
-      if (parsed.data.quotePage !== undefined) target.quotePage = parsed.data.quotePage;
+      if (body.name !== undefined) target.name = body.name;
+      if (body.concepts !== undefined) target.concepts = body.concepts;
+      if (body.quote !== undefined) target.quote = body.quote;
+      if (body.quotePage !== undefined) target.quotePage = body.quotePage;
       return { material: target, status: 200 as const };
     });
 

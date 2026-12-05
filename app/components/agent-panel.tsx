@@ -12,31 +12,118 @@ import {
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { AgentMessage, ViewId } from "@/lib/types";
-import { DEFAULT_AGENT_PANEL_WIDTH } from "@/store";
+import { DEFAULT_AGENT_PANEL_WIDTH, MIN_AGENT_PANEL_WIDTH } from "@/store";
 import { EASE_EDITORIAL, SPRING_SNAPPY } from "./motion-primitives";
 import { Icon } from "./ui-icon";
 
 const QUICK_PROMPTS: Record<ViewId, string[]> = {
-  today: ["再举一个例子", "出 3 道练习题", "总结今日核心要点"],
-  plan: ["帮我优化当前学习计划节奏", "把第 1 阶段拆解成每日微任务", "分析上传文档的核心难点"],
-  diagnosis: ["解释依赖注入薄弱的证据", "给我 1 道快速验证题", "给出薄弱点补救建议"],
-  tutor: ["再举个生活类比", "只给思路不给答案", "检查我是否理解"],
-  library: ["总结已上传资料的核心考点", "基于资料出 2 道题", "提取关键原文引用"],
-  assessment: ["给我一个不剧透的提示", "解释必需与可选依赖区别", "复盘最近错题"],
-  report: ["详细解读本周学习报告", "分析掌握度变化原因", "给出下一步练习建议"],
-  user: ["哪种讲解风格最适合我", "总结我目前的薄弱环节", "帮我梳理近期学习重点"],
+  today: ["再举一个例子", "出 3 道练习题", "总结今日要点"],
+  plan: ["优化当前计划节奏", "拆解成每日微任务", "分析资料难点"],
+  diagnosis: ["解释薄弱点证据", "出 1 道快速验证题", "给出补救建议"],
+  tutor: ["换个生活类比", "只给思路不给答案", "检查我是否理解"],
+  library: ["总结资料核心考点", "基于资料出 2 道题", "提取原文引用"],
+  assessment: ["给一个不剧透的提示", "区分必需与可选依赖", "复盘最近错题"],
+  report: ["解读本周学习报告", "分析掌握度变化", "给出下周练习建议"],
+  user: ["哪种讲解风格适合我", "梳理近期薄弱环节", "总结近期学习重点"],
 };
 
-const VIEW_CONTEXT_TITLE: Record<ViewId, { title: string; step: string }> = {
-  today: { title: "Spring Boot · 依赖注入", step: "03 / 06" },
-  plan: { title: "学习计划 · AI 文档规划", step: "PLAN" },
-  diagnosis: { title: "掌握图谱 · 证据链", step: "MAP" },
-  tutor: { title: "构造器注入 · 分步辅导", step: "LESSON" },
-  library: { title: "知识库 · 原文引用索引", step: "RAG" },
-  assessment: { title: "自适应测评 · 实时诊断", step: "CHECK" },
-  report: { title: "第 49 周 · 进展复盘", step: "WEEK 49" },
-  user: { title: "用户中心 · 个人偏好", step: "PROFILE" },
+const VIEW_CONTEXT_TITLE: Record<ViewId, string> = {
+  today: "Spring Boot · 依赖注入",
+  plan: "学习计划 · 文档规划",
+  diagnosis: "掌握图谱 · 诊断分析",
+  tutor: "构造器注入 · 辅导课",
+  library: "知识库 · 原文引用",
+  assessment: "自适应测评",
+  report: "第 49 周复盘",
+  user: "用户中心",
 };
+
+const MAXKB_EMBED_URL = process.env.NEXT_PUBLIC_MAXKB_URL?.trim() || "";
+
+function isCodeLikeBlock(block: string): boolean {
+  const trimmed = block.trim();
+  if (trimmed.startsWith("```")) return true;
+  const lines = trimmed.split("\n");
+  if (lines.length < 2) return false;
+  return (
+    lines[0].trim().startsWith("//") ||
+    /^(public|private|class|interface|const|let|function|import|@)\b/.test(lines[0].trim())
+  );
+}
+
+function FormattedMessageBody({ body }: { body: string }) {
+  const blocks = body
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  if (blocks.length === 0) return null;
+
+  return (
+    <div className="space-y-3 text-[13.5px] leading-[1.8] text-ink-soft">
+      {blocks.map((block, blockIndex) => {
+        if (isCodeLikeBlock(block)) {
+          const cleanCode = block
+            .replace(/^```[a-zA-Z0-9_-]*\n?/, "")
+            .replace(/\n?```$/, "");
+          return (
+            <pre
+              key={`code-${blockIndex}`}
+              className="m-0 overflow-x-auto rounded-[11px] border border-line bg-surface-subtle px-3.5 py-2.5 font-mono text-[12px] leading-[1.65] text-ink"
+            >
+              <code>{cleanCode}</code>
+            </pre>
+          );
+        }
+
+        const lines = block
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean);
+        const bulletPattern = /^(?:•|-|\*)\s+/;
+        const numberedPattern = /^\d+\.\s+/;
+
+        if (lines.length > 0 && lines.every((l) => bulletPattern.test(l))) {
+          return (
+            <ul key={`ul-${blockIndex}`} className="m-0 list-none space-y-2 p-0">
+              {lines.map((line, itemIdx) => (
+                <li key={`li-${blockIndex}-${itemIdx}`} className="flex items-start gap-2.5">
+                  <span
+                    className="mt-[9px] h-1.5 w-1.5 flex-none rounded-full bg-emerald/75"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1">{line.replace(bulletPattern, "")}</span>
+                </li>
+              ))}
+            </ul>
+          );
+        }
+
+        if (lines.length > 0 && lines.every((l) => numberedPattern.test(l))) {
+          return (
+            <ol key={`ol-${blockIndex}`} className="m-0 list-decimal space-y-2 pl-4">
+              {lines.map((line, itemIdx) => (
+                <li key={`oli-${blockIndex}-${itemIdx}`} className="pl-1">
+                  {line.replace(numberedPattern, "")}
+                </li>
+              ))}
+            </ol>
+          );
+        }
+
+        return (
+          <div key={`p-${blockIndex}`} className="space-y-2">
+            {lines.map((line, lineIdx) => (
+              <p key={`line-${blockIndex}-${lineIdx}`} className="m-0">
+                {line}
+              </p>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function AgentPanel({
   open,
@@ -45,7 +132,6 @@ export function AgentPanel({
   messages,
   isStreaming,
   isHumanVerified = false,
-  onRequestVerify,
   onSend,
   onFeedback,
   onClear,
@@ -60,7 +146,6 @@ export function AgentPanel({
   messages: AgentMessage[];
   isStreaming: boolean;
   isHumanVerified?: boolean;
-  onRequestVerify?: () => void;
   onSend: (message: string) => void;
   onFeedback: (messageId: string, feedback: "helpful" | "inaccurate") => void;
   onClear: () => void;
@@ -74,18 +159,21 @@ export function AgentPanel({
   const [confirmClear, setConfirmClear] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [iframeTick, setIframeTick] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const isUnlocked = open && isHumanVerified;
+
   useEffect(() => {
-    if (!open) return;
+    if (!isUnlocked) return;
     const element = scrollRef.current;
     if (element) {
       element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
     }
-  }, [messages, isStreaming, open]);
+  }, [messages, isStreaming, isUnlocked]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -171,14 +259,14 @@ export function AgentPanel({
     }
   };
 
-  const contextInfo = VIEW_CONTEXT_TITLE[currentView];
+  const contextTitle = VIEW_CONTEXT_TITLE[currentView];
   const prompts = QUICK_PROMPTS[currentView];
 
   return (
     <>
-      {/* Backdrop ONLY on small mobile screens (< md). On md+ the sidebar docks side-by-side without hiding or blocking the left workspace. */}
+      {/* Backdrop ONLY on small mobile screens (< md). */}
       <AnimatePresence>
-        {open && (
+        {isUnlocked && (
           <motion.div
             className="fixed inset-0 z-[34] bg-[var(--backdrop)] backdrop-blur-[4px] md:hidden"
             initial={{ opacity: 0 }}
@@ -191,19 +279,19 @@ export function AgentPanel({
       </AnimatePresence>
 
       <aside
-        className={`fixed top-0 right-0 z-[35] h-dvh w-[min(368px,100vw)] min-w-0 overflow-hidden bg-paper transition-[transform,border-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:relative md:top-auto md:right-auto md:z-[15] md:w-full md:translate-x-0 ${
+        className={`fixed top-0 right-0 z-[35] h-dvh w-[min(416px,100vw)] min-w-0 overflow-hidden bg-paper transition-[transform,border-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:relative md:top-auto md:right-auto md:z-[15] md:w-full md:translate-x-0 ${
           isDragging ? "!transition-none" : ""
         } ${
-          open
+          isUnlocked
             ? "translate-x-0 border-l border-line opacity-100 shadow-md md:shadow-none"
             : "pointer-events-none translate-x-full border-l border-transparent opacity-0 md:translate-x-0"
         }`}
         aria-label="伴学助手"
-        aria-hidden={!open}
-        inert={!open}
+        aria-hidden={!isUnlocked}
+        inert={!isUnlocked}
       >
         {/* Resizable left edge handle on md+ */}
-        {open && (
+        {isUnlocked && (
           <div
             role="separator"
             aria-orientation="vertical"
@@ -218,357 +306,385 @@ export function AgentPanel({
           />
         )}
 
-        <div className="flex h-full w-full min-w-0 flex-col bg-paper md:min-w-[300px]">
-          {/* Header aligned to 56px (h-14) matching the main workspace top bar */}
-          <header className="surface-glass flex h-14 flex-[0_0_56px] items-center justify-between gap-2 border-b border-line px-3.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <motion.span
-                className="grid h-7 w-7 flex-none place-items-center rounded-[8px] bg-[linear-gradient(135deg,#598987_0%,#678f8d_55%,#77a88d_100%)] text-white shadow-[0_4px_12px_-3px_rgba(89,137,135,0.4)]"
-                whileHover={{ rotate: 6, scale: 1.04 }}
-                transition={SPRING_SNAPPY}
-              >
-                <Icon name="sparkles" size={14} />
-              </motion.span>
-              <div className="flex min-w-0 items-center gap-2">
-                <strong className="truncate text-[13.5px] font-bold text-ink">伴学助手</strong>
-                <span className="inline-flex flex-none items-center rounded-full bg-success-bg px-2 py-[1px] text-[11px] font-semibold text-success">
-                  {isStreaming ? "生成中" : "在线"}
-                </span>
-              </div>
-            </div>
-
-            <div className="relative flex flex-none items-center gap-0.5" ref={menuRef}>
-              <button
-                type="button"
-                className="grid h-8 w-8 place-items-center rounded-[9px] border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
-                aria-label="更多操作"
-                aria-expanded={menuOpen}
-                aria-haspopup="menu"
-                title="更多操作"
-                onClick={() => {
-                  setMenuOpen((openMenu) => !openMenu);
-                  setConfirmClear(false);
-                }}
-              >
-                <Icon name="more" size={17} />
-              </button>
-              <button
-                type="button"
-                className="grid h-8 w-8 place-items-center rounded-[9px] border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
-                aria-label="收起伴学助手"
-                title="收起伴学助手 (⌘J)"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setConfirmClear(false);
-                  onCollapse();
-                }}
-              >
-                <Icon name="panelRightClose" size={16} />
-              </button>
-
-              <AnimatePresence>
-                {menuOpen && (
-                  <motion.div
-                    role="menu"
-                    initial={{ opacity: 0, scale: 0.94, y: -4 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.94, y: -4 }}
-                    transition={{ duration: 0.16 }}
-                    className="absolute top-[38px] right-0 z-30 min-w-[176px] rounded-[12px] border border-line-strong bg-paper p-[5px] shadow-md"
-                  >
-                    <Link
-                      href="/models"
-                      role="menuitem"
-                      className="flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-surface-tint hover:text-ink"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      <Icon name="cpu" size={14} /> 大模型配置
-                    </Link>
-                    {!confirmClear ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="flex w-full items-center gap-2 rounded-[9px] border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-[var(--red-bg)] hover:text-red"
-                        onClick={() => setConfirmClear(true)}
-                      >
-                        <Icon name="trash" size={14} /> 清空当前会话
-                      </button>
-                    ) : (
-                      <div className="mt-1 rounded-[9px] border border-[var(--red-border)] bg-[var(--red-bg)] p-2">
-                        <p className="m-0 mb-2 text-[11.5px] font-medium text-red">
-                          确认清空当前会话记录？
-                        </p>
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            className="button secondary compact flex-1 !min-h-[28px] !text-[11.5px]"
-                            onClick={() => setConfirmClear(false)}
-                          >
-                            取消
-                          </button>
-                          <button
-                            type="button"
-                            className="button danger compact flex-1 !min-h-[28px] !text-[11.5px]"
-                            onClick={() => {
-                              setConfirmClear(false);
-                              setMenuOpen(false);
-                              onClear();
-                            }}
-                          >
-                            确认清空
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </header>
-
-          {/* Compact synced context strip */}
-          <div className="flex items-center gap-2 border-b border-line bg-surface-subtle/70 px-3.5 py-2">
-            <span className="grid h-6 w-6 flex-none place-items-center rounded-[7px] bg-mint text-emerald">
-              <Icon name="code" size={13} />
-            </span>
-            <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-              <small className="flex-none text-[11px] text-muted">上下文</small>
-              <strong className="truncate text-[12px] font-semibold text-ink">
-                {contextInfo.title}
-              </strong>
-            </div>
-            <span className="flex-none rounded-[5px] border border-line bg-paper px-[6px] py-[1px] font-mono text-[10.5px] font-semibold text-muted">
-              {contextInfo.step}
-            </span>
-          </div>
-
-          {/* Messages viewport */}
+        {isUnlocked && (
           <div
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth px-3.5 pt-3.5 pb-4"
-            ref={scrollRef}
-            aria-live="polite"
+            className="flex h-full w-full min-w-0 flex-col bg-paper"
+            style={{ minWidth: `${MIN_AGENT_PANEL_WIDTH}px` }}
           >
-            {messages.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                <span className="mb-3 grid h-10 w-10 place-items-center rounded-[12px] bg-mint text-emerald">
-                  <Icon name="sparkles" size={18} />
-                </span>
-                <p className="m-0 text-[13.5px] font-semibold text-ink">
-                  边看错题，边随时提问
-                </p>
-                <p className="mt-1 mb-0 max-w-[240px] text-[12px] leading-[1.6] text-muted">
-                  已同步当前页面上下文与学情记录，点击下方快捷问题或直接输入你的疑问。
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="mt-0.5 mb-4 flex items-center gap-2.5 before:h-px before:flex-1 before:bg-line before:content-[''] after:h-px after:flex-1 after:bg-line after:content-['']">
-                  <span className="whitespace-nowrap text-[11px] text-muted">
-                    今天 · 实时学情同步
-                  </span>
+            {/* Single-row calm header aligned to 56px */}
+            <header className="surface-glass flex h-14 flex-[0_0_56px] items-center justify-between gap-3 border-b border-line px-5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <motion.span
+                  className="relative grid h-7 w-7 flex-none place-items-center rounded-[8px] bg-[linear-gradient(135deg,#598987_0%,#678f8d_55%,#77a88d_100%)] text-white shadow-[0_4px_12px_-3px_rgba(89,137,135,0.38)]"
+                  whileHover={{ rotate: 6, scale: 1.04 }}
+                  transition={SPRING_SNAPPY}
+                >
+                  <Icon name="sparkles" size={14} />
+                  {isStreaming && (
+                    <span
+                      className="absolute -right-0.5 -bottom-0.5 h-2 w-2 animate-pulse rounded-full border border-paper bg-[#77a88d]"
+                      aria-hidden="true"
+                    />
+                  )}
+                </motion.span>
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <strong className="flex-none text-[14px] font-semibold text-ink">
+                    伴学助手
+                  </strong>
+                  <span className="truncate text-[12px] text-muted">{contextTitle}</span>
                 </div>
-                <AnimatePresence initial={false}>
-                  {messages.map((message) => {
-                    const isUser = message.role === "user";
-                    const isCopied = copiedId === message.id;
-                    return (
-                      <motion.div
-                        key={message.id}
-                        className={`mb-3.5 flex items-start gap-2 ${isUser ? "justify-end pl-6" : ""}`}
-                        initial={{ opacity: 0, y: 8, scale: 0.99 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        transition={{ duration: 0.2, ease: EASE_EDITORIAL }}
-                      >
-                        {!isUser && (
-                          <span className="mt-[2px] grid h-[24px] w-[24px] flex-[0_0_24px] place-items-center rounded-[7px] bg-mint text-emerald">
-                            <Icon name="sparkles" size={12} />
-                          </span>
-                        )}
-                        <div
-                          className={`flex min-w-0 max-w-[calc(100%-32px)] flex-col gap-1.5 ${
-                            isUser ? "items-end" : "items-start"
-                          }`}
+              </div>
+
+              <div className="relative flex flex-none items-center gap-1" ref={menuRef}>
+                <button
+                  type="button"
+                  className="grid h-8 w-8 place-items-center rounded-[9px] border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
+                  aria-label="更多操作"
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  title="更多操作"
+                  onClick={() => {
+                    setMenuOpen((openMenu) => !openMenu);
+                    setConfirmClear(false);
+                  }}
+                >
+                  <Icon name="more" size={17} />
+                </button>
+                <button
+                  type="button"
+                  className="grid h-8 w-8 place-items-center rounded-[9px] border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
+                  aria-label="收起伴学助手"
+                  title="收起伴学助手 (⌘J)"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirmClear(false);
+                    onCollapse();
+                  }}
+                >
+                  <Icon name="panelRightClose" size={16} />
+                </button>
+
+                <AnimatePresence>
+                  {menuOpen && (
+                    <motion.div
+                      role="menu"
+                      initial={{ opacity: 0, scale: 0.94, y: -4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.94, y: -4 }}
+                      transition={{ duration: 0.16 }}
+                      className="absolute top-[38px] right-0 z-30 min-w-[176px] rounded-[12px] border border-line-strong bg-paper p-[5px] shadow-md"
+                    >
+                      {MAXKB_EMBED_URL ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="flex w-full items-center gap-2 rounded-[9px] border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-surface-tint hover:text-ink"
+                          onClick={() => {
+                            setIframeTick((tick) => tick + 1);
+                            setMenuOpen(false);
+                          }}
                         >
-                          <div
-                            className={`px-3 py-2 text-[13px] leading-[1.65] whitespace-pre-wrap [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 ${
-                              isUser
-                                ? "rounded-[14px_4px_14px_14px] bg-accent text-white shadow-[0_6px_16px_-6px_rgba(89,137,135,0.42)]"
-                                : "rounded-[4px_14px_14px_14px] border border-line bg-surface-subtle text-ink"
-                            }`}
+                          <Icon name="refresh" size={14} /> 刷新 MaxKB 会话
+                        </button>
+                      ) : (
+                        <>
+                          <Link
+                            href="/models"
+                            role="menuitem"
+                            className="flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-surface-tint hover:text-ink"
+                            onClick={() => setMenuOpen(false)}
                           >
-                            {message.body.split("\n").map((line, index) =>
-                              line ? (
-                                <p key={`${message.id}-${index}`}>{line}</p>
-                              ) : (
-                                <br key={`${message.id}-br-${index}`} />
-                              ),
-                            )}
-                          </div>
-                          {!isUser && message.body.length > 0 && (
-                            <div className="flex w-full flex-wrap items-center gap-1">
-                              {message.modelLabel && (
-                                <span className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-line bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-medium text-muted">
-                                  <Icon name="cpu" size={10} />
-                                  <span className="truncate">{message.modelLabel}</span>
-                                </span>
-                              )}
-                              {message.citation && (
-                                <motion.button
-                                  whileHover={{ y: -1 }}
-                                  whileTap={{ scale: 0.98 }}
-                                  className="inline-flex min-h-[26px] max-w-full items-center gap-1 rounded-[6px] border border-[var(--line-tint)] bg-surface-tint px-2 py-0.5 text-left text-[11px] font-medium text-emerald transition-colors duration-150 hover:bg-mint"
-                                  type="button"
-                                  onClick={() => onOpenCitation(message.citationMaterialId)}
-                                >
-                                  <Icon name="bookOpen" size={11} />
-                                  <span className="truncate">{message.citation}</span>
-                                  <Icon name="external" size={10} />
-                                </motion.button>
-                              )}
-                              <div className="ml-auto inline-flex items-center gap-0.5">
+                            <Icon name="cpu" size={14} /> 大模型配置
+                          </Link>
+                          {!confirmClear ? (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="flex w-full items-center gap-2 rounded-[9px] border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-[var(--red-bg)] hover:text-red"
+                              onClick={() => setConfirmClear(true)}
+                            >
+                              <Icon name="trash" size={14} /> 清空当前会话
+                            </button>
+                          ) : (
+                            <div className="mt-1 rounded-[9px] border border-[var(--red-border)] bg-[var(--red-bg)] p-2">
+                              <p className="m-0 mb-2 text-[11.5px] font-medium text-red">
+                                确认清空会话记录？
+                              </p>
+                              <div className="flex gap-1.5">
                                 <button
                                   type="button"
-                                  className="inline-flex min-h-[26px] items-center gap-1 rounded-[6px] border border-transparent bg-transparent px-1.5 py-0.5 text-[11px] text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
-                                  aria-label="复制回答"
-                                  title="复制回答"
-                                  onClick={() => void handleCopyMessage(message.id, message.body)}
+                                  className="button secondary compact flex-1 !min-h-[28px] !text-[11.5px]"
+                                  onClick={() => setConfirmClear(false)}
                                 >
-                                  <Icon name={isCopied ? "check" : "copy"} size={11} />
-                                  <span>{isCopied ? "已复制" : "复制"}</span>
+                                  取消
                                 </button>
                                 <button
                                   type="button"
-                                  aria-pressed={message.feedback === "helpful"}
-                                  className={`min-h-[26px] rounded-[6px] border px-1.5 py-0.5 text-[11px] transition-all duration-150 ${
-                                    message.feedback === "helpful"
-                                      ? "border-[var(--line-tint)] bg-surface-tint font-semibold text-emerald"
-                                      : "border-transparent bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
-                                  }`}
-                                  onClick={() => onFeedback(message.id, "helpful")}
+                                  className="button danger compact flex-1 !min-h-[28px] !text-[11.5px]"
+                                  onClick={() => {
+                                    setConfirmClear(false);
+                                    setMenuOpen(false);
+                                    onClear();
+                                  }}
                                 >
-                                  有帮助
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-pressed={message.feedback === "inaccurate"}
-                                  className={`min-h-[26px] rounded-[6px] border px-1.5 py-0.5 text-[11px] transition-all duration-150 ${
-                                    message.feedback === "inaccurate"
-                                      ? "border-[var(--amber-border)] bg-[var(--amber-bg)] font-semibold text-amber"
-                                      : "border-transparent bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
-                                  }`}
-                                  onClick={() => onFeedback(message.id, "inaccurate")}
-                                >
-                                  不准确
+                                  清空
                                 </button>
                               </div>
                             </div>
                           )}
-                        </div>
-                      </motion.div>
-                    );
-                  })}
+                        </>
+                      )}
+                    </motion.div>
+                  )}
                 </AnimatePresence>
+              </div>
+            </header>
+
+            {MAXKB_EMBED_URL ? (
+              <iframe
+                key={iframeTick}
+                src={MAXKB_EMBED_URL}
+                title="MaxKB 伴学智能体"
+                className="min-h-0 w-full flex-1 border-0 bg-paper"
+                allow="microphone; clipboard-write"
+              />
+            ) : (
+              <>
+                {/* Spacious, airy messages viewport */}
+                <div
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth px-5 py-6"
+                  ref={scrollRef}
+                  aria-live="polite"
+                >
+                  {messages.length === 0 ? (
+                    <div className="flex h-full flex-col items-center justify-center px-3 py-8 text-center">
+                      <span className="mb-3.5 grid h-11 w-11 place-items-center rounded-[14px] bg-mint text-emerald">
+                        <Icon name="sparkles" size={20} />
+                      </span>
+                      <p className="m-0 text-[15px] font-semibold text-ink">
+                        有什么可以帮你？
+                      </p>
+                      <p className="mt-1.5 mb-0 text-[12.5px] text-muted">
+                        结合当前学习内容为你实时解答
+                      </p>
+                      <div className="mt-6 flex w-full max-w-[290px] flex-col gap-2">
+                        {prompts.map((prompt) => (
+                          <button
+                            key={prompt}
+                            type="button"
+                            onClick={() => onSend(prompt)}
+                            disabled={isStreaming}
+                            className="flex w-full items-center justify-between gap-2 rounded-[12px] border border-line bg-surface-subtle/60 px-3.5 py-2.5 text-left text-[12.5px] font-medium text-ink-soft transition-colors duration-150 hover:border-[var(--line-tint)] hover:bg-surface-tint hover:text-ink disabled:opacity-50"
+                          >
+                            <span className="truncate">{prompt}</span>
+                            <Icon name="arrowUpRight" size={13} className="flex-none text-muted" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-7">
+                      <AnimatePresence initial={false}>
+                        {messages.map((message) => {
+                          const isUser = message.role === "user";
+                          const isCopied = copiedId === message.id;
+
+                          if (isUser) {
+                            return (
+                              <motion.div
+                                key={message.id}
+                                className="flex justify-end pl-10"
+                                initial={{ opacity: 0, y: 8, scale: 0.99 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                transition={{ duration: 0.2, ease: EASE_EDITORIAL }}
+                              >
+                                <div className="max-w-[88%] rounded-[18px_18px_4px_18px] bg-accent px-4 py-2.5 text-[13.5px] leading-[1.65] whitespace-pre-wrap text-white shadow-[0_6px_18px_-8px_rgba(89,137,135,0.45)]">
+                                  {message.body}
+                                </div>
+                              </motion.div>
+                            );
+                          }
+
+                          const showPinnedActions =
+                            isCopied || message.feedback === "helpful" || message.feedback === "inaccurate";
+
+                          return (
+                            <motion.div
+                              key={message.id}
+                              className="group flex flex-col gap-2.5"
+                              initial={{ opacity: 0, y: 8 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.22, ease: EASE_EDITORIAL }}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span className="grid h-5 w-5 flex-none place-items-center rounded-[6px] bg-mint text-emerald">
+                                  <Icon name="sparkles" size={11} />
+                                </span>
+                                <span className="text-[12px] font-semibold text-ink">
+                                  伴学助手
+                                </span>
+                                {message.modelLabel && (
+                                  <span className="truncate text-[11.5px] text-muted-light">
+                                    · {message.modelLabel}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="pl-7">
+                                <FormattedMessageBody body={message.body} />
+
+                                {message.body.length > 0 && (
+                                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                      {message.citation ? (
+                                        <button
+                                          className="inline-flex min-h-[26px] max-w-full items-center gap-1.5 rounded-full border border-[var(--line-tint)] bg-surface-tint px-2.5 py-0.5 text-left text-[11.5px] font-medium text-emerald transition-colors duration-150 hover:bg-mint"
+                                          type="button"
+                                          onClick={() => onOpenCitation(message.citationMaterialId)}
+                                        >
+                                          <Icon name="bookOpen" size={11} className="flex-none" />
+                                          <span className="truncate">{message.citation}</span>
+                                          <Icon name="external" size={10} className="flex-none" />
+                                        </button>
+                                      ) : (
+                                        <span />
+                                      )}
+
+                                      <div
+                                        className={`inline-flex items-center gap-1 transition-opacity duration-150 ${
+                                          showPinnedActions
+                                            ? "opacity-100"
+                                            : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+                                        }`}
+                                      >
+                                        <button
+                                          type="button"
+                                          className="inline-flex h-6 items-center gap-1 rounded-[6px] border-0 bg-transparent px-1.5 text-[11.5px] text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
+                                          aria-label="复制回答"
+                                          title="复制回答"
+                                          onClick={() => void handleCopyMessage(message.id, message.body)}
+                                        >
+                                          <Icon name={isCopied ? "check" : "copy"} size={11} />
+                                          <span>{isCopied ? "已复制" : "复制"}</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          aria-pressed={message.feedback === "helpful"}
+                                          className={`h-6 rounded-[6px] border px-1.5 text-[11.5px] transition-colors duration-150 ${
+                                            message.feedback === "helpful"
+                                              ? "border-[var(--line-tint)] bg-surface-tint font-medium text-emerald"
+                                              : "border-transparent bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
+                                          }`}
+                                          onClick={() => onFeedback(message.id, "helpful")}
+                                        >
+                                          有帮助
+                                        </button>
+                                        <button
+                                          type="button"
+                                          aria-pressed={message.feedback === "inaccurate"}
+                                          className={`h-6 rounded-[6px] border px-1.5 text-[11.5px] transition-colors duration-150 ${
+                                            message.feedback === "inaccurate"
+                                              ? "border-[var(--amber-border)] bg-[var(--amber-bg)] font-medium text-amber"
+                                              : "border-transparent bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
+                                          }`}
+                                          onClick={() => onFeedback(message.id, "inaccurate")}
+                                        >
+                                          不准确
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                              </div>
+                            </motion.div>
+                          );
+                        })}
+                      </AnimatePresence>
+
+                      {isStreaming && messages[messages.length - 1]?.role !== "assistant" && (
+                        <motion.div
+                          className="flex flex-col gap-2"
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="grid h-5 w-5 flex-none place-items-center rounded-[6px] bg-mint text-emerald">
+                              <Icon name="sparkles" size={11} />
+                            </span>
+                            <span className="text-[12px] font-semibold text-ink">伴学助手</span>
+                          </div>
+                          <div
+                            className="flex items-center gap-2.5 pl-7 text-[12.5px] text-muted"
+                            role="status"
+                            aria-label="正在思考解答"
+                          >
+                            <span className="flex items-center gap-1" aria-hidden="true">
+                              <i className="h-[5px] w-[5px] animate-[typing_1.1s_infinite_ease-in-out] rounded-full bg-emerald" />
+                              <i className="h-[5px] w-[5px] animate-[typing_1.1s_infinite_ease-in-out_150ms] rounded-full bg-emerald" />
+                              <i className="h-[5px] w-[5px] animate-[typing_1.1s_infinite_ease-in-out_300ms] rounded-full bg-emerald" />
+                            </span>
+                            <span>思考中…</span>
+                          </div>
+                        </motion.div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Clean bottom dock */}
+                <div className="bg-paper px-5 pt-2 pb-4">
+                  {messages.length > 0 && !input.trim() && (
+                    <div className="mb-2.5 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      {prompts.map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          className="inline-flex h-7 flex-none items-center gap-1 rounded-full border border-line bg-surface-subtle/60 px-3 text-[11.5px] font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:border-[var(--line-tint)] hover:bg-surface-tint hover:text-ink disabled:opacity-50"
+                          onClick={() => onSend(prompt)}
+                          disabled={isStreaming}
+                        >
+                          {prompt}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <form onSubmit={submit}>
+                    <div className="flex items-end gap-2 rounded-[16px] border border-line-strong bg-surface-subtle/50 px-2.5 py-2 transition-[border-color,background-color,box-shadow] duration-150 focus-within:border-emerald focus-within:bg-paper focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--emerald)_14%,transparent)]">
+                      <button
+                        type="button"
+                        className="grid h-8 w-8 flex-none place-items-center rounded-[9px] border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
+                        aria-label="引用资料"
+                        title="引用知识库资料"
+                        onClick={() => onSend("我想把资料库里的最新内容加入当前答疑上下文")}
+                        disabled={isStreaming}
+                      >
+                        <Icon name="paperclip" size={15} />
+                      </button>
+                      <textarea
+                        ref={textareaRef}
+                        rows={1}
+                        className="max-h-[120px] min-h-[32px] min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-[13.5px] leading-[1.5] text-ink outline-none placeholder:text-muted-light"
+                        value={input}
+                        onChange={(event) => setInput(event.target.value)}
+                        onKeyDown={handleTextareaKeyDown}
+                        placeholder="输入你的问题…"
+                        aria-label="向伴学助手提问"
+                      />
+                      <motion.button
+                        whileTap={{ scale: 0.92 }}
+                        className="grid h-8 w-8 flex-none place-items-center rounded-[10px] border-0 bg-accent text-white transition-colors duration-150 hover:bg-accent-strong disabled:opacity-35"
+                        type="submit"
+                        disabled={!input.trim() || isStreaming}
+                        aria-label="发送消息"
+                      >
+                        <Icon name="send" size={14} />
+                      </motion.button>
+                    </div>
+                  </form>
+                </div>
               </>
             )}
-
-            {isStreaming && messages[messages.length - 1]?.role !== "assistant" && (
-              <motion.div
-                className="mb-3.5 flex items-start gap-2"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-              >
-                <span className="mt-[2px] grid h-[24px] w-[24px] flex-[0_0_24px] place-items-center rounded-[7px] bg-mint text-emerald">
-                  <Icon name="sparkles" size={12} />
-                </span>
-                <div
-                  className="flex items-center gap-2 rounded-[4px_14px_14px_14px] bg-surface-subtle px-3 py-2 text-[12px] text-muted"
-                  role="status"
-                  aria-label="正在结合学情与资料生成解答"
-                >
-                  <span className="flex items-center gap-1" aria-hidden="true">
-                    <i className="h-[5px] w-[5px] animate-[typing_1.1s_infinite_ease-in-out] rounded-full bg-emerald" />
-                    <i className="h-[5px] w-[5px] animate-[typing_1.1s_infinite_ease-in-out_150ms] rounded-full bg-emerald" />
-                    <i className="h-[5px] w-[5px] animate-[typing_1.1s_infinite_ease-in-out_300ms] rounded-full bg-emerald" />
-                  </span>
-                  <span>正在结合学情与资料生成解答…</span>
-                </div>
-              </motion.div>
-            )}
           </div>
-
-          {/* Quick prompts */}
-          <div className="flex gap-1.5 overflow-x-auto border-t border-line px-3.5 pt-2.5 pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {prompts.map((prompt) => (
-              <motion.button
-                key={prompt}
-                type="button"
-                className="flex min-h-[28px] flex-none items-center gap-1 rounded-full border border-line bg-surface-subtle px-2.5 text-[11.5px] font-medium whitespace-nowrap text-ink-soft transition-colors duration-150 hover:border-[var(--line-tint)] hover:bg-surface-tint hover:text-ink disabled:opacity-50"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={() => onSend(prompt)}
-                disabled={isStreaming}
-              >
-                {prompt}
-                <Icon name="arrowUpRight" size={11} />
-              </motion.button>
-            ))}
-          </div>
-
-          {/* Composer with auto-growing textarea */}
-          <form className="px-3.5 pt-1.5 pb-3" onSubmit={submit}>
-            <div className="flex items-end gap-1.5 rounded-[12px] border border-line-strong bg-paper p-1.5 shadow-xs transition-[border-color,box-shadow] duration-150 focus-within:border-emerald focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--emerald)_16%,transparent)]">
-              <button
-                type="button"
-                className="grid h-8 w-8 flex-none place-items-center rounded-[7px] border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink"
-                aria-label="引用资料"
-                title="查看并引用知识库资料"
-                onClick={() => onSend("我想把资料库里的最新内容加入当前答疑上下文")}
-                disabled={isStreaming}
-              >
-                <Icon name="paperclip" size={15} />
-              </button>
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                className="max-h-[120px] min-h-[32px] min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-[13px] leading-[1.45] text-ink outline-none placeholder:text-muted-light"
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={handleTextareaKeyDown}
-                placeholder="结合左侧内容直接提问…（Enter 发送，Shift+Enter 换行）"
-                aria-label="向伴学助手提问"
-              />
-              <motion.button
-                whileTap={{ scale: 0.92 }}
-                className="grid h-8 w-8 flex-none place-items-center rounded-[8px] border-0 bg-accent text-white transition-colors duration-150 hover:bg-accent-strong disabled:opacity-35"
-                type="submit"
-                disabled={!input.trim() || isStreaming}
-                aria-label="发送消息"
-              >
-                <Icon name="send" size={14} />
-              </motion.button>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted">
-              <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                <Icon name="sparkles" size={11} className="flex-none" />
-                <span className="truncate">AI 生成内容仅供参考</span>
-              </span>
-              {isHumanVerified ? (
-                <span className="inline-flex flex-none items-center gap-1 font-medium text-emerald">
-                  <Icon name="unlock" size={11} /> 已通过人机验证
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onRequestVerify}
-                  className="inline-flex flex-none items-center gap-1 border-0 bg-transparent p-0 text-[11px] font-medium text-muted transition-colors hover:text-emerald"
-                  title="点击完成简单加法验证，防止 AI 盗刷"
-                >
-                  <Icon name="lock" size={11} /> 对话前需加法验证
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
+        )}
       </aside>
     </>
   );

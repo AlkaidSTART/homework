@@ -1,5 +1,6 @@
 import { NextResponse, connection } from "next/server";
 import { generateContextualReply } from "@/lib/agent-engine";
+import { extractHumanTokenFromRequest, verifyHumanToken } from "@/lib/human-auth";
 import {
   buildConversationMessages,
   buildStudySystemPrompt,
@@ -46,6 +47,17 @@ export async function POST(request: Request) {
     }
 
     const body = parsed.data;
+    const humanToken = extractHumanTokenFromRequest(request, body.humanToken);
+    if (!verifyHumanToken(humanToken)) {
+      return NextResponse.json(
+        {
+          error: "请先完成简单加法验证，确认当前为人类操作后再调用智能体",
+          code: "HUMAN_AUTH_REQUIRED",
+        },
+        { status: 403 },
+      );
+    }
+
     const text = body.message;
     const activeView: ViewId = body.view;
     const serverDb = await readDb();

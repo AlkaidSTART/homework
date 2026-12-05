@@ -20,9 +20,9 @@ const noopStorage: StateStorage = {
   removeItem: () => {},
 };
 
-export const DEFAULT_AGENT_PANEL_WIDTH = 368;
-export const MIN_AGENT_PANEL_WIDTH = 300;
-export const MAX_AGENT_PANEL_WIDTH = 520;
+export const DEFAULT_AGENT_PANEL_WIDTH = 416;
+export const MIN_AGENT_PANEL_WIDTH = 340;
+export const MAX_AGENT_PANEL_WIDTH = 580;
 
 function clampAgentPanelWidth(width: unknown): number {
   if (typeof width !== "number" || !Number.isFinite(width)) {
@@ -141,7 +141,6 @@ export const useUIStore = create<UIState>()(
       ),
       partialize: (state) => ({
         currentView: state.currentView,
-        agentPanelOpen: state.agentPanelOpen,
         agentPanelWidth: state.agentPanelWidth,
         selectedMaterialId: state.selectedMaterialId,
         activeTutorTab: state.activeTutorTab,
@@ -154,6 +153,7 @@ export const useUIStore = create<UIState>()(
           ...current,
           ...raw,
           currentView: nextView,
+          agentPanelOpen: false,
           agentPanelWidth: clampAgentPanelWidth(raw.agentPanelWidth),
         };
       },

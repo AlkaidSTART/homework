@@ -10,14 +10,23 @@ import {
   mutateDb,
   readDb,
 } from "@/lib/store";
-import type { AssessmentQuestion } from "@/lib/types";
+import type {
+  AssessmentQuestion,
+  AssessmentQuestionResult,
+  AssessmentRecord,
+} from "@/lib/types";
 import { computeReportData } from "@/lib/workspace-seed";
 
 export async function GET() {
   await connection();
   const db = await readDb();
+  const questions =
+    db.activeQuestions && db.activeQuestions.length > 0
+      ? db.activeQuestions
+      : ASSESSMENT_QUESTIONS;
+
   return NextResponse.json({
-    questions: ASSESSMENT_QUESTIONS,
+    questions,
     history: db.assessmentHistory,
   });
 }
@@ -35,13 +44,22 @@ export async function POST(request: Request) {
 
     const body = parsed.data;
 
-    // 动作 1：通过 assessment-generator Skill + Zod Schema 生成自适应测评题目
+    if (body.action === "reset_questions") {
+      await mutateDb((draft) => {
+        draft.activeQuestions = undefined;
+      });
+      return NextResponse.json({
+        questions: ASSESSMENT_QUESTIONS,
+      });
+    }
+
+    // 动作 1：通过 assessment-generator Skill + Zod Schema 生成自适应测评题目并持久化为当前题组
     if (body.action === "generate") {
-      const db = await readDb();
+      const currentDb = await readDb();
       const execution = await executeStructuredSkill(
         assessmentGeneratorSkill,
         {
-          db,
+          db: currentDb,
           count: body.count,
           focusKnowledgePointId: body.focusKnowledgePointId,
         },
@@ -60,6 +78,17 @@ export async function POST(request: Request) {
         explanation: q.explanation,
       }));
 
+      await mutateDb((draft) => {
+        draft.activeQuestions = questions;
+        draft.auditEvents.unshift({
+          id: `aud-asm-gen-${baseTs}`,
+          action: "assessment.generated",
+          detail: `生成 ${questions.length} 道自适应测评题（${execution.modelLabel}）`,
+          ruleVersion: `skill-${execution.skillVersion}`,
+          createdAt: new Date().toISOString(),
+        });
+      });
+
       return NextResponse.json(
         {
           focusSummary: execution.data.focusSummary,
@@ -75,38 +104,56 @@ export async function POST(request: Request) {
       );
     }
 
-    // 动作 2：提交测评作答并回写掌握度与证据链
+    // 动作 2：提交测评作答并回写掌握度与证据链（支持动态生成的题组或当前题组）
     const answers = body.answers;
     const elapsedSeconds = Math.max(1, Math.round(body.elapsedSeconds));
 
-    let score = 0;
-    const perQuestion = ASSESSMENT_QUESTIONS.map((q, index) => {
-      const chosen = answers[index];
-      const correct = chosen === q.correct;
-      if (correct) score += 1;
-      return { question: q, chosen, correct };
-    });
-
-    const masteryDelta =
-      score === ASSESSMENT_QUESTIONS.length ? 8 : score >= 2 ? 5 : 2;
-
     const { db, result } = await mutateDb((draft) => {
-      const record = {
+      const activeQuestions =
+        body.questions && body.questions.length > 0
+          ? body.questions
+          : draft.activeQuestions && draft.activeQuestions.length > 0
+            ? draft.activeQuestions
+            : ASSESSMENT_QUESTIONS;
+
+      let score = 0;
+      const details: AssessmentQuestionResult[] = activeQuestions.map((q, index) => {
+        const chosen = typeof answers[index] === "number" ? answers[index] : -1;
+        const isCorrect = chosen === q.correct;
+        if (isCorrect) score += 1;
+        return {
+          questionId: q.id,
+          knowledgePointId: q.knowledgePointId,
+          prompt: q.prompt,
+          chosen,
+          correct: q.correct,
+          isCorrect,
+          explanation: q.explanation,
+        };
+      });
+
+      const total = Math.max(1, activeQuestions.length);
+      const ratio = score / total;
+      const masteryDelta = ratio >= 0.9 ? 8 : ratio >= 0.6 ? 5 : 2;
+
+      const record: AssessmentRecord = {
         id: `asm-${Date.now()}`,
         completedAt: `今天 ${formatNowTime()}`,
         score,
-        total: ASSESSMENT_QUESTIONS.length,
+        total: activeQuestions.length,
         elapsedSeconds,
         masteryDelta,
+        details,
       };
       draft.assessmentHistory.unshift(record);
 
-      for (const item of perQuestion) {
+      for (const item of details) {
         const kp = draft.knowledgePoints.find(
-          (p) => p.id === item.question.knowledgePointId,
+          (p) => p.id === item.knowledgePointId,
         );
         if (kp) {
-          kp.score = Math.min(100, Math.max(25, kp.score + (item.correct ? 4 : -1)));
+          kp.previousScore = kp.score;
+          kp.score = Math.min(100, Math.max(25, kp.score + (item.isCorrect ? 4 : -1)));
           kp.confidence = Math.min(98, kp.confidence + 3);
           const next = classifyMastery(kp.score);
           kp.status = next.status;
@@ -119,17 +166,20 @@ export async function POST(request: Request) {
         todayExam.completed = true;
       }
 
+      const primaryKpId = details[0]?.knowledgePointId ?? "kp-di";
+      const primaryKp = draft.knowledgePoints.find((p) => p.id === primaryKpId);
+
       draft.evidence.unshift({
         id: `ev-${Date.now()}`,
-        knowledgePointId: "kp-di",
-        knowledgePointName: "依赖注入方式",
+        knowledgePointId: primaryKp?.id ?? "kp-di",
+        knowledgePointName: primaryKp?.name ?? "依赖注入方式",
         timeLabel: `今天 ${formatNowTime()}`,
-        summary: `自适应测评 ${score}/${ASSESSMENT_QUESTIONS.length} 正确`,
+        summary: `自适应测评 ${score}/${activeQuestions.length} 正确`,
         detail:
-          score === ASSESSMENT_QUESTIONS.length
+          score === activeQuestions.length
             ? "概念判断、场景选择与代码阅读全部通过，掌握度显著提升。"
             : "已识别薄弱场景并关联错因，系统已生成下一步复习建议。",
-        outcome: score >= 2 ? "pass" : "fail",
+        outcome: ratio >= 0.6 ? "pass" : "fail",
       });
 
       draft.profile.todayFocusMinutes += Math.max(2, Math.round(elapsedSeconds / 60));
@@ -137,17 +187,18 @@ export async function POST(request: Request) {
       draft.auditEvents.unshift({
         id: `aud-${Date.now()}`,
         action: "assessment.completed",
-        detail: `提交自适应测评（${score}/${ASSESSMENT_QUESTIONS.length}），掌握度 +${masteryDelta}`,
+        detail: `提交自适应测评（${score}/${activeQuestions.length}），掌握度 +${masteryDelta}`,
         ruleVersion: "mastery-model-v1.2",
         createdAt: new Date().toISOString(),
       });
 
-      return record;
+      return { record, details, masteryDelta };
     });
 
     return NextResponse.json({
-      record: result,
-      masteryDelta,
+      record: result.record,
+      results: result.details,
+      masteryDelta: result.masteryDelta,
       assessmentHistory: db.assessmentHistory,
       overallMastery: computeOverallMastery(db.knowledgePoints),
       knowledgePoints: db.knowledgePoints,

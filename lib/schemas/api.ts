@@ -61,10 +61,71 @@ export const CreateMaterialsJsonSchema = z.object({
 });
 
 export const UpdateMaterialSchema = z.object({
+  action: z.enum(["update", "reanalyze"]).optional().default("update"),
   name: z.string().trim().min(1).max(160).optional(),
   concepts: z.array(z.string().trim().min(1).max(40)).min(1).max(8).optional(),
   quote: z.string().trim().min(1).max(400).optional(),
   quotePage: z.string().trim().min(1).max(40).optional(),
+  content: z.string().max(12000).optional(),
+  llmStore: z.unknown().optional(),
+});
+
+export const FocusSessionPostSchema = z.object({
+  minutes: z.coerce.number().int().min(1).max(240),
+  taskId: z.string().min(1).optional(),
+  completedTask: z.boolean().optional().default(false),
+  note: z.string().trim().max(240).optional(),
+});
+
+export const NotificationCreateSchema = z.object({
+  title: z.string().trim().min(1, "通知标题不能为空").max(120),
+  body: z.string().trim().min(1, "通知内容不能为空").max(400),
+  targetView: ViewIdSchema.optional().default("today"),
+});
+
+export const NotificationPatchSchema = z.object({
+  action: z.enum(["markRead", "markUnread", "markAllRead"]),
+  notificationId: z.string().min(1).optional(),
+});
+
+export const KnowledgePointCreateSchema = z.object({
+  name: z.string().trim().min(1, "知识点名称不能为空").max(60),
+  score: z.coerce.number().int().min(0).max(100).optional().default(0),
+  confidence: z.coerce.number().int().min(0).max(100).optional().default(20),
+  note: z.string().trim().max(240).optional().default("新加入待评估知识点"),
+});
+
+export const KnowledgePointPatchSchema = z.object({
+  action: z.enum(["calibrate", "dispute"]).optional().default("calibrate"),
+  score: z.coerce.number().int().min(0).max(100).optional(),
+  confidence: z.coerce.number().int().min(0).max(100).optional(),
+  note: z.string().trim().max(240).optional(),
+  reason: z.string().trim().min(2, "请填写说明或异议理由").max(300).optional(),
+});
+
+export const EvidenceCreateSchema = z.object({
+  knowledgePointId: z.string().min(1, "缺少知识点 ID"),
+  summary: z.string().trim().min(2, "证据摘要至少 2 个字").max(100),
+  detail: z.string().trim().min(2, "证据详情至少 2 个字").max(400),
+  outcome: z.enum(["pass", "fail", "study"]).default("study"),
+  scoreDelta: z.coerce.number().int().min(-20).max(20).optional().default(0),
+});
+
+export const WorkspaceImportSchema = z.object({
+  profile: LearnerProfilePatchSchema.optional(),
+  todayTasks: z.array(z.any()).optional(),
+  knowledgePoints: z.array(z.any()).optional(),
+  evidence: z.array(z.any()).optional(),
+  materials: z.array(z.any()).optional(),
+  studyPlans: z.array(z.any()).optional(),
+  activeQuestions: z.array(z.any()).optional(),
+  assessmentHistory: z.array(z.any()).optional(),
+  messages: z.array(z.any()).optional(),
+  notifications: z.array(z.any()).optional(),
+  auditEvents: z.array(z.any()).optional(),
+  tutor: z.any().optional(),
+  diagnosisCheck: z.any().optional(),
+  weeklyRhythm: z.array(z.number().min(0).max(100)).length(7).optional(),
 });
 
 export const DiagnosisPostSchema = z.discriminatedUnion("action", [
@@ -85,6 +146,7 @@ export const TutorPostSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("check"),
     answer: z.coerce.number().int().min(0).max(10),
+    knowledgePointId: z.string().min(1).optional(),
   }),
   z.object({
     action: z.literal("queue_review"),
@@ -92,12 +154,34 @@ export const TutorPostSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("reset"),
   }),
+  z.object({
+    action: z.literal("switch_topic"),
+    knowledgePointId: z.string().min(1, "缺少 knowledgePointId"),
+  }),
+  z.object({
+    action: z.literal("hint"),
+    questionPrompt: z.string().trim().min(2, "请提供需要提示的问题").max(800),
+    knowledgePointId: z.string().min(1).optional(),
+    llmStore: z.unknown().optional(),
+  }),
 ]);
+
+export const AssessmentQuestionInlineSchema = z.object({
+  id: z.string().min(1),
+  type: z.enum(["单选题", "代码阅读", "判断题"]),
+  difficulty: z.enum(["基础", "进阶", "迁移"]),
+  knowledgePointId: z.string().min(1),
+  prompt: z.string().min(1),
+  options: z.array(z.string().min(1)).min(2).max(6),
+  correct: z.number().int().min(0).max(5),
+  explanation: z.string().min(1),
+});
 
 export const AssessmentSubmitSchema = z.object({
   action: z.literal("submit").optional().default("submit"),
   answers: z.array(z.number().int().min(-1).max(10)),
   elapsedSeconds: z.coerce.number().min(1).max(7200).default(60),
+  questions: z.array(AssessmentQuestionInlineSchema).min(1).max(12).optional(),
 });
 
 export const AssessmentGenerateSchema = z.object({
@@ -107,8 +191,13 @@ export const AssessmentGenerateSchema = z.object({
   llmStore: z.unknown().optional(),
 });
 
+export const AssessmentResetSchema = z.object({
+  action: z.literal("reset_questions"),
+});
+
 export const AssessmentPostSchema = z.union([
   AssessmentGenerateSchema,
+  AssessmentResetSchema,
   AssessmentSubmitSchema,
 ]);
 
@@ -117,6 +206,7 @@ export const ChatPostSchema = z.object({
   view: ViewIdSchema.optional().default("today"),
   stream: z.boolean().optional().default(false),
   preferLLM: z.boolean().optional().default(false),
+  humanToken: z.string().optional(),
   workspace: z.unknown().optional(),
   llmStore: z.unknown().optional(),
 });
@@ -173,6 +263,7 @@ export const LLMRoutingPatchSchema = z.object({
 });
 
 export const LLMModelTestSchema = z.object({
+  id: z.string().min(1).optional(),
   prompt: z.string().max(1000).optional(),
   config: z
     .object({

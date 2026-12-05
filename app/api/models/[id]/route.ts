@@ -1,7 +1,30 @@
-import { NextResponse } from "next/server";
-import { mutateLLMStore, toPublicLLMStore } from "@/lib/llm-store";
+import { NextResponse, connection } from "next/server";
+import {
+  mutateLLMStore,
+  readLLMStore,
+  toPublicModelConfig,
+  toPublicLLMStore,
+} from "@/lib/llm-store";
 import { LLM_PROVIDER_META } from "@/lib/llm-types";
 import { formatZodError, LLMModelUpdateSchema } from "@/lib/schemas";
+
+export async function GET(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  await connection();
+  const { id } = await context.params;
+  const store = await readLLMStore();
+  const model = store.models.find((m) => m.id === id);
+  if (!model) {
+    return NextResponse.json({ error: "未找到该模型配置" }, { status: 404 });
+  }
+  return NextResponse.json({
+    model: toPublicModelConfig(model),
+    isActive: store.settings.activeModelId === model.id,
+    isFallback: store.settings.fallbackModelId === model.id,
+  });
+}
 
 export async function PATCH(
   request: Request,

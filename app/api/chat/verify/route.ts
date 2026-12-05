@@ -49,3 +49,9 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export async function DELETE() {
+  const response = NextResponse.json({ ok: true });
+  response.cookies.delete(HUMAN_AUTH_COOKIE);
+  return response;
+}
