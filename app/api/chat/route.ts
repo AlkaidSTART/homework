@@ -1,19 +1,14 @@
-import { NextResponse, connection } from "next/server";
+import { NextResponse } from "next/server";
 import { generateContextualReply } from "@/lib/agent-engine";
+import { createSeedLLMStore, resolveCandidateModels } from "@/lib/llm-helpers";
 import {
   buildConversationMessages,
   buildStudySystemPrompt,
   streamConfiguredLLM,
 } from "@/lib/llm-provider";
-import { readLLMStore, resolveCandidateModels } from "@/lib/llm-store";
-import { formatNowTime, mutateDb, readDb } from "@/lib/store";
-import type { AgentMessage, ViewId } from "@/lib/types";
-
-export async function GET() {
-  await connection();
-  const db = await readDb();
-  return NextResponse.json({ messages: db.messages });
-}
+import type { LLMStoreData } from "@/lib/llm-types";
+import type { AgentMessage, ViewId, WorkspaceDatabase } from "@/lib/types";
+import { createSeedDatabase, formatNowTime } from "@/lib/workspace-seed";
 
 export async function POST(request: Request) {
   try {
@@ -22,6 +17,8 @@ export async function POST(request: Request) {
       view?: ViewId;
       stream?: boolean;
       preferLLM?: boolean;
+      workspace?: WorkspaceDatabase;
+      llmStore?: LLMStoreData;
     };
 
     const text = body.message?.trim();
@@ -30,7 +27,8 @@ export async function POST(request: Request) {
     }
 
     const activeView: ViewId = body.view ?? "today";
-    const [currentDb, llmStore] = await Promise.all([readDb(), readLLMStore()]);
+    const currentDb: WorkspaceDatabase = body.workspace ?? createSeedDatabase();
+    const llmStore: LLMStoreData = body.llmStore ?? createSeedLLMStore();
     const time = formatNowTime();
 
     const userMsg: AgentMessage = {
@@ -112,13 +110,6 @@ export async function POST(request: Request) {
               createdAt: time,
             };
 
-            await mutateDb((draft) => {
-              draft.messages.push(userMsg, assistantMsg);
-              if (draft.messages.length > 40) {
-                draft.messages = draft.messages.slice(-40);
-              }
-            });
-
             sendEvent("done", { assistantMessage: assistantMsg });
             controller.close();
             return;
@@ -136,13 +127,6 @@ export async function POST(request: Request) {
             feedback: null,
             createdAt: time,
           };
-
-          await mutateDb((draft) => {
-            draft.messages.push(userMsg, fallbackMsg);
-            if (draft.messages.length > 40) {
-              draft.messages = draft.messages.slice(-40);
-            }
-          });
 
           sendEvent("meta", {
             userMessage: userMsg,
@@ -216,13 +200,6 @@ export async function POST(request: Request) {
       createdAt: time,
     };
 
-    await mutateDb((draft) => {
-      draft.messages.push(userMsg, assistantMsg);
-      if (draft.messages.length > 40) {
-        draft.messages = draft.messages.slice(-40);
-      }
-    });
-
     if (body.stream) {
       const encoder = new TextEncoder();
       const fullText = assistantMsg.body;
@@ -269,38 +246,4 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "发送消息失败" }, { status: 400 });
   }
-}
-
-export async function PATCH(request: Request) {
-  try {
-    const body = (await request.json()) as {
-      messageId: string;
-      feedback: "helpful" | "inaccurate" | null;
-    };
-
-    const { db } = await mutateDb((draft) => {
-      const msg = draft.messages.find((m) => m.id === body.messageId);
-      if (msg) {
-        msg.feedback = body.feedback;
-      }
-    });
-
-    return NextResponse.json({ messages: db.messages });
-  } catch {
-    return NextResponse.json({ error: "反馈记录失败" }, { status: 400 });
-  }
-}
-
-export async function DELETE() {
-  const { db } = await mutateDb((draft) => {
-    draft.messages = [
-      {
-        id: `msg-reset-${Date.now()}`,
-        role: "assistant",
-        body: "对话上下文已清空。我已经同步了你最新的学习进度与资料库，随时可以接着问。",
-        createdAt: formatNowTime(),
-      },
-    ];
-  });
-  return NextResponse.json({ messages: db.messages });
 }

@@ -7,6 +7,8 @@ import type {
   AgentMessage,
   AssessmentQuestion,
   LearnerProfile,
+  StudyPlan,
+  StudyPlanLevel,
   ViewId,
   WorkspaceDatabase,
 } from "@/lib/types";
@@ -47,6 +49,22 @@ interface WorkspaceState {
   queueTutorReview: () => Promise<void>;
   uploadMaterials: (files: FileList | File[]) => Promise<void>;
   deleteMaterial: (id: string) => Promise<void>;
+  generateStudyPlan: (payload: {
+    files: File[];
+    materialIds: string[];
+    goal: string;
+    targetDays: number;
+    dailyMinutes: number;
+    level: StudyPlanLevel;
+  }) => Promise<StudyPlan | null>;
+  toggleStudyPlanTask: (
+    planId: string,
+    stageId: string,
+    taskId: string,
+    completed: boolean,
+  ) => Promise<void>;
+  syncPlanStageToToday: (planId: string, stageId: string) => Promise<void>;
+  deleteStudyPlan: (planId: string) => Promise<void>;
   completeAssessment: (
     answers: number[],
     elapsedSeconds: number,
@@ -77,9 +95,19 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   hydrate: async () => {
     set({ loading: true, error: null });
     try {
-      const snapshot = await loadWorkspaceSnapshot();
+      const [snapshot, plansRes] = await Promise.all([
+        loadWorkspaceSnapshot(),
+        fetch("/api/study-plan", { cache: "no-store" }).catch(() => null),
+      ]);
+      let studyPlans: StudyPlan[] = snapshot.db.studyPlans ?? [];
+      if (plansRes?.ok) {
+        const plansPayload = (await plansRes.json()) as { studyPlans?: StudyPlan[] };
+        if (Array.isArray(plansPayload.studyPlans)) {
+          studyPlans = plansPayload.studyPlans;
+        }
+      }
       set({
-        db: snapshot.db,
+        db: { ...snapshot.db, studyPlans },
         overallMastery: snapshot.overallMastery,
         questions: snapshot.questions,
         report: snapshot.report,
@@ -184,6 +212,126 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       ui.setSelectedMaterialId(res.db.materials[0]?.id ?? "");
     }
     ui.notify("已删除资料并移除索引");
+  },
+
+  generateStudyPlan: async ({ files, materialIds, goal, targetDays, dailyMinutes, level }) => {
+    try {
+      const llmStore = await loadLLMStoreFull().catch(() => null);
+      const formData = new FormData();
+      files.forEach((file) => formData.append("files", file));
+      if (materialIds.length > 0) {
+        formData.append("materialIds", JSON.stringify(materialIds));
+      }
+      if (goal.trim()) {
+        formData.append("goal", goal.trim());
+      }
+      formData.append("targetDays", String(targetDays));
+      formData.append("dailyMinutes", String(dailyMinutes));
+      formData.append("level", level);
+      if (llmStore) {
+        formData.append("llmStore", JSON.stringify(llmStore));
+      }
+
+      const res = await fetch("/api/study-plan", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "生成学习计划失败，请稍后重试");
+        return null;
+      }
+
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                studyPlans: data.studyPlans ?? state.db.studyPlans,
+                materials: data.materials ?? state.db.materials,
+                notifications: data.notifications ?? state.db.notifications,
+              },
+            }
+          : state,
+      );
+      useUIStore.getState().notify("AI 已解析文档并生成个性化学习计划");
+      return (data.plan as StudyPlan) ?? null;
+    } catch {
+      useUIStore.getState().notify("网络异常，生成学习计划失败");
+      return null;
+    }
+  },
+
+  toggleStudyPlanTask: async (planId, stageId, taskId, completed) => {
+    const res = await fetch(`/api/study-plan/${planId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggleTask", stageId, taskId, completed }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      useUIStore.getState().notify(data.error ?? "更新任务状态失败");
+      return;
+    }
+
+    set((state) =>
+      state.db
+        ? {
+            db: {
+              ...state.db,
+              studyPlans: data.studyPlans ?? state.db.studyPlans,
+            },
+          }
+        : state,
+    );
+    useUIStore.getState().notify(completed ? "已完成计划任务" : "已恢复任务为待完成");
+  },
+
+  syncPlanStageToToday: async (planId, stageId) => {
+    const res = await fetch(`/api/study-plan/${planId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "syncToToday", stageId }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      useUIStore.getState().notify(data.error ?? "导入今日学习失败");
+      return;
+    }
+
+    set((state) =>
+      state.db
+        ? {
+            db: {
+              ...state.db,
+              studyPlans: data.studyPlans ?? state.db.studyPlans,
+              todayTasks: data.todayTasks ?? state.db.todayTasks,
+            },
+          }
+        : state,
+    );
+    useUIStore.getState().notify(`已将该阶段 ${data.syncedCount ?? ""} 项任务导入「今日学习」`);
+  },
+
+  deleteStudyPlan: async (planId) => {
+    const res = await fetch(`/api/study-plan/${planId}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) {
+      useUIStore.getState().notify(data.error ?? "删除学习计划失败");
+      return;
+    }
+
+    set((state) =>
+      state.db
+        ? {
+            db: {
+              ...state.db,
+              studyPlans: data.studyPlans ?? state.db.studyPlans,
+            },
+          }
+        : state,
+    );
+    useUIStore.getState().notify("已删除该学习计划");
   },
 
   completeAssessment: async (answers, elapsedSeconds) => {
