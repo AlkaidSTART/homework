@@ -4,6 +4,16 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import type { ViewId } from "@/lib/types";
 
+const VALID_VIEWS: ReadonlySet<string> = new Set<ViewId>([
+  "today",
+  "diagnosis",
+  "tutor",
+  "library",
+  "assessment",
+  "report",
+  "user",
+]);
+
 const noopStorage: StateStorage = {
   getItem: () => null,
   setItem: () => {},
@@ -18,9 +28,7 @@ interface UIState {
   commandPaletteOpen: boolean;
   notificationsOpen: boolean;
   settingsOpen: boolean;
-  addTaskModalOpen: boolean;
   agentPanelOpen: boolean;
-  selectedPlanDay: number;
   selectedMaterialId: string;
   activeTutorTab: TutorTab;
 
@@ -32,10 +40,8 @@ interface UIState {
   setNotificationsOpen: (open: boolean) => void;
   toggleNotifications: () => void;
   setSettingsOpen: (open: boolean) => void;
-  setAddTaskModalOpen: (open: boolean) => void;
   setAgentPanelOpen: (open: boolean) => void;
   toggleAgentPanel: () => void;
-  setSelectedPlanDay: (day: number) => void;
   setSelectedMaterialId: (id: string) => void;
   setActiveTutorTab: (tab: TutorTab) => void;
   openMaterialCitation: (materialId?: string) => void;
@@ -52,9 +58,7 @@ export const useUIStore = create<UIState>()(
       commandPaletteOpen: false,
       notificationsOpen: false,
       settingsOpen: false,
-      addTaskModalOpen: false,
       agentPanelOpen: false,
-      selectedPlanDay: 5,
       selectedMaterialId: "",
       activeTutorTab: "explain",
 
@@ -91,11 +95,9 @@ export const useUIStore = create<UIState>()(
         set((state) => ({ notificationsOpen: !state.notificationsOpen })),
 
       setSettingsOpen: (open) => set({ settingsOpen: open }),
-      setAddTaskModalOpen: (open) => set({ addTaskModalOpen: open }),
       setAgentPanelOpen: (open) => set({ agentPanelOpen: open }),
       toggleAgentPanel: () =>
         set((state) => ({ agentPanelOpen: !state.agentPanelOpen })),
-      setSelectedPlanDay: (day) => set({ selectedPlanDay: day }),
       setSelectedMaterialId: (id) => set({ selectedMaterialId: id }),
       setActiveTutorTab: (tab) => set({ activeTutorTab: tab }),
 
@@ -115,7 +117,6 @@ export const useUIStore = create<UIState>()(
           commandPaletteOpen: false,
           notificationsOpen: false,
           settingsOpen: false,
-          addTaskModalOpen: false,
         }),
     }),
     {
@@ -126,10 +127,19 @@ export const useUIStore = create<UIState>()(
       partialize: (state) => ({
         currentView: state.currentView,
         agentPanelOpen: state.agentPanelOpen,
-        selectedPlanDay: state.selectedPlanDay,
         selectedMaterialId: state.selectedMaterialId,
         activeTutorTab: state.activeTutorTab,
       }),
+      merge: (persisted, current) => {
+        const raw = (persisted as Partial<UIState> | undefined) ?? {};
+        const nextView =
+          raw.currentView && VALID_VIEWS.has(raw.currentView) ? raw.currentView : "today";
+        return {
+          ...current,
+          ...raw,
+          currentView: nextView,
+        };
+      },
     },
   ),
 );

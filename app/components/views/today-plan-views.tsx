@@ -115,52 +115,72 @@ export function TodayView({
         {/* Pure Typographic KPIs — Hairline Divided */}
         <div className="flex flex-none items-center gap-5 sm:gap-6">
           <div>
-            <span className="block text-[11.5px] text-muted">今日专注</span>
-            <strong className="font-serif text-[26px] leading-none font-normal text-ink tabular-nums">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
+              <i className="h-1.5 w-1.5 rounded-full bg-[#598987]" aria-hidden="true" />
+              今日专注
+            </span>
+            <strong className="block font-serif text-[26px] leading-none font-normal text-ink tabular-nums">
               {db.profile.todayFocusMinutes}
               <small className="ml-0.5 font-sans text-[12px] text-muted">m</small>
             </strong>
           </div>
           <span className="h-7 w-px bg-line" aria-hidden="true" />
           <div>
-            <span className="block text-[11.5px] text-muted">连续学习</span>
-            <strong className="font-serif text-[26px] leading-none font-normal text-ink tabular-nums">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
+              <i className="h-1.5 w-1.5 rounded-full bg-[#ffd000]" aria-hidden="true" />
+              连续学习
+            </span>
+            <strong className="block font-serif text-[26px] leading-none font-normal text-ink tabular-nums">
               {db.profile.streakDays}
               <small className="ml-0.5 font-sans text-[12px] text-muted">天</small>
             </strong>
           </div>
           <span className="h-7 w-px bg-line" aria-hidden="true" />
           <div>
-            <span className="block text-[11.5px] text-muted">本周目标</span>
-            <strong className="font-serif text-[26px] leading-none font-normal text-emerald tabular-nums">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
+              <i className="h-1.5 w-1.5 rounded-full bg-[#77a88d]" aria-hidden="true" />
+              本周目标
+            </span>
+            <strong className="block font-serif text-[26px] leading-none font-normal text-success tabular-nums">
               {db.goal.weeklyProgress}
-              <small className="ml-0.5 font-sans text-[12px] text-emerald">%</small>
+              <small className="ml-0.5 font-sans text-[12px] text-success">%</small>
             </strong>
           </div>
         </div>
       </motion.header>
 
-      {/* Focal Centerpiece: Built-in Focus Session Bar + Pomodoro Timer */}
+      {/* Focal Centerpiece: Pure White Card with 5-Color Decorative Ribbon + Pomodoro Timer */}
       {activeTask && (
         <motion.section
-          className="mt-6 flex flex-col justify-between gap-6 rounded-[20px] bg-forest px-6 py-6 text-[#f5f9f2] shadow-forest sm:px-7 lg:flex-row lg:items-center"
+          className="hero-obsidian mt-6 flex flex-col justify-between gap-6 rounded-[20px] px-6 py-6 sm:px-7 lg:flex-row lg:items-center"
           variants={staggerItem}
           aria-label="当前专注任务"
         >
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-[rgba(240,247,237,0.84)]">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-0.5 text-lime">
-                <i className="h-1.5 w-1.5 rounded-full bg-lime" aria-hidden="true" />
+            <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-muted">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold ${
+                  timerRunning
+                    ? "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
+                    : "border-[var(--amber-border)] bg-[var(--amber-bg)] text-amber"
+                }`}
+              >
+                <i
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    timerRunning ? "bg-[#ff6670]" : "bg-[#ffd000]"
+                  }`}
+                  aria-hidden="true"
+                />
                 {timerRunning ? "专注进行中" : "当前建议优先"}
               </span>
               <span>预计 {activeTask.durationMinutes} 分钟</span>
               <span aria-hidden="true">·</span>
-              <span>{activeTask.type}</span>
+              <span className={`task-type type-${activeTask.type}`}>{activeTask.type}</span>
             </div>
-            <h2 className="mt-2.5 mb-1.5 text-[22px] leading-[1.3] font-bold tracking-[-0.02em] text-white">
+            <h2 className="mt-2.5 mb-1.5 text-[22px] leading-[1.3] font-bold tracking-[-0.02em] text-ink">
               {activeTask.title}
             </h2>
-            <p className="m-0 max-w-[520px] text-[13.5px] leading-[1.6] text-[rgba(240,247,237,0.84)]">
+            <p className="m-0 max-w-[520px] text-[13.5px] leading-[1.6] text-muted">
               {activeTask.description}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -185,7 +205,7 @@ export function TodayView({
           </div>
 
           {/* Interactive Focus Timer */}
-          <div className="flex flex-none flex-col items-start gap-2.5 border-t border-white/14 pt-4 lg:items-end lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
+          <div className="flex flex-none flex-col items-start gap-2.5 border-t border-line pt-4 lg:items-end lg:border-t-0 lg:border-l lg:pt-0 lg:pl-7">
             <div className="flex items-center gap-1" role="group" aria-label="专注时长预设">
               {[15, 25, 45].map((mins) => (
                 <button
@@ -195,8 +215,8 @@ export function TodayView({
                   onClick={() => selectPreset(mins)}
                   className={`min-h-[28px] rounded-[7px] border-0 px-2.5 py-0.5 font-mono text-[11.5px] transition-colors ${
                     focusPreset === mins
-                      ? "bg-white/20 font-semibold text-lime"
-                      : "bg-transparent text-white/75 hover:bg-white/10 hover:text-white"
+                      ? "bg-[var(--amber-bg)] font-semibold text-amber"
+                      : "bg-transparent text-muted hover:bg-surface-hover hover:text-ink"
                   }`}
                 >
                   {mins}m
@@ -204,7 +224,7 @@ export function TodayView({
               ))}
             </div>
             <div
-              className="font-mono text-[40px] leading-none font-medium tracking-[-0.03em] text-white tabular-nums"
+              className="font-mono text-[40px] leading-none font-medium tracking-[-0.03em] text-ink tabular-nums"
               aria-live="off"
             >
               {formatClock(secondsLeft)}
@@ -213,7 +233,11 @@ export function TodayView({
               <button
                 type="button"
                 onClick={() => setTimerRunning((r) => !r)}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[9px] border border-white/24 bg-white/12 px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-white/20"
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-[9px] border px-3.5 text-[12.5px] font-semibold transition-colors ${
+                  timerRunning
+                    ? "border-[var(--red-border)] bg-[var(--red-bg)] text-red hover:bg-[#ff6670] hover:text-white"
+                    : "border-transparent bg-[#598987] text-white hover:bg-[#487371]"
+                }`}
               >
                 <Icon name={timerRunning ? "clock" : "play"} size={13} />
                 {timerRunning ? "暂停计时" : "开始专注"}
@@ -221,7 +245,7 @@ export function TodayView({
               <button
                 type="button"
                 onClick={() => selectPreset(focusPreset)}
-                className="inline-flex min-h-[34px] items-center rounded-[9px] border-0 bg-transparent px-2.5 text-[12.5px] text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+                className="inline-flex min-h-[34px] items-center rounded-[9px] border-0 bg-transparent px-2.5 text-[12.5px] text-muted transition-colors hover:bg-surface-hover hover:text-ink"
               >
                 重置
               </button>
@@ -262,9 +286,7 @@ export function TodayView({
               >
                 <motion.button
                   whileTap={{ scale: 0.85 }}
-                  className={`task-check ${
-                    done ? "!border-forest !bg-forest !text-lime" : ""
-                  }`}
+                  className={`task-check ${done ? "is-done" : ""}`}
                   type="button"
                   aria-label={done ? `标记「${task.title}」为未完成` : `完成「${task.title}」`}
                   aria-pressed={done}
@@ -561,7 +583,7 @@ export function PlanView({
                   {day.today && (
                     <span
                       className={`rounded px-1.5 py-px text-[11px] font-bold ${
-                        isSelected ? "bg-lime text-[#13251a]" : "bg-mint text-emerald"
+                        isSelected ? "bg-white/20 text-white" : "bg-mint text-accent"
                       }`}
                     >
                       今
@@ -647,9 +669,7 @@ export function PlanView({
                     </span>
                     <motion.button
                       whileTap={{ scale: 0.85 }}
-                      className={`task-check ${
-                        task.completed ? "!border-forest !bg-forest !text-lime" : ""
-                      }`}
+                      className={`task-check ${task.completed ? "is-done" : ""}`}
                       type="button"
                       onClick={() => onTogglePlanTask(task.id, !task.completed)}
                       aria-label={task.completed ? `标记「${task.title}」为未完成` : `完成「${task.title}」`}

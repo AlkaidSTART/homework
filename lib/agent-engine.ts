@@ -16,21 +16,12 @@ export function generateContextualReply(
   const primaryWeak = weakPoints[0] ?? db.knowledgePoints[1];
   const firstMaterial = db.materials[0];
   const secondMaterial = db.materials[1] ?? firstMaterial;
-  const completedToday = db.todayTasks.filter((t) => t.completed).length;
 
   if (message.includes("练习") || message.includes("题") || message.includes("出题")) {
     return {
       body: `好的，针对你当前较薄弱的「${primaryWeak?.name ?? "依赖注入方式"}」（当前掌握度 ${primaryWeak?.score ?? 54}%），先做一道场景判断：\n\n假设 OrderService 必须依赖 PaymentGateway 才能完成扣款，同时可选依赖 MetricsReporter 上报监控。如果把 PaymentGateway 写成 @Autowired 字段注入，在单元测试中直接 new OrderService() 会发生什么？\n\n先说出你的直觉，我会顺着你的思路追问，不直接抛答案。`,
       citation: firstMaterial ? `${firstMaterial.name.replace(/\.[^.]+$/, "")} · ${firstMaterial.quotePage}` : undefined,
       citationMaterialId: firstMaterial?.id,
-    };
-  }
-
-  if (message.includes("计划") || message.includes("调整") || message.includes("安排") || message.includes("下周")) {
-    const lockedCount = db.planTasks.filter((t) => t.locked).length;
-    return {
-      body: `我结合你的周目标（每周 ${db.profile.weeklyHoursTarget} 小时）和最新掌握度核对了一遍：\n\n1. 今日已完成 ${completedToday} / ${db.todayTasks.length} 个任务，剩余重点是把「必需 vs 可选依赖」规则迁移到代码。\n2. 你的 ${lockedCount} 项已锁定任务保持不动；未锁定槽位已优先给「${primaryWeak?.name ?? "依赖注入方式"}」补齐 20 分钟迁移练习。\n3. 下周重点转向「Bean 生命周期」，建议先做一次最小初始化回调实验再进测评。`,
-      citation: "学习计划引擎 · planner-rule-v1.4",
     };
   }
 
@@ -74,7 +65,6 @@ export function generateContextualReply(
 
   const viewHint: Record<ViewId, string> = {
     today: "今日学习路径",
-    plan: "本周学习计划",
     diagnosis: "掌握度诊断图谱",
     tutor: "构造器注入辅导课",
     library: "个人知识资料库",

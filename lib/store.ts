@@ -62,7 +62,6 @@ export const DIAGNOSIS_QUICK_CHECK = {
 };
 
 export function createSeedDatabase(): WorkspaceDatabase {
-  const now = new Date().toISOString();
   return {
     profile: {
       name: "林一凡",
@@ -70,17 +69,8 @@ export function createSeedDatabase(): WorkspaceDatabase {
       levelLabel: "Java 进阶中",
       streakDays: 12,
       todayFocusMinutes: 26,
-      weeklyHoursTarget: 5,
       explanationStyle: "analogy",
       remindersEnabled: true,
-    },
-    goal: {
-      topic: "Java & Spring Boot",
-      title: "完成依赖注入与 Bean 生命周期",
-      description: "每周投入 5 小时，两周内看懂公司项目的 Controller 与 Service 装配链路。",
-      deadlineLabel: "12月18日",
-      weeklyProgress: 68,
-      remainingTasks: 2,
     },
     todayTasks: [
       {
@@ -106,34 +96,11 @@ export function createSeedDatabase(): WorkspaceDatabase {
         title: "完成 3 道针对性迁移测评",
         type: "测评",
         durationMinutes: 12,
-        description: "根据错因即时更新掌握度并重排明日计划",
+        description: "根据错因即时更新掌握度与诊断证据",
         completed: false,
         knowledgePointId: "kp-di",
       },
     ],
-    planTasks: [
-      { id: "p1", day: 2, title: "Java 注解与反射回顾", tag: "复习", durationMinutes: 20, completed: true, locked: false, knowledgePointId: "kp-ioc" },
-      { id: "p2", day: 2, title: "阅读 Spring IoC 容器基础", tag: "资料", durationMinutes: 25, completed: true, locked: false, knowledgePointId: "kp-ioc" },
-      { id: "p3", day: 4, title: "Bean 的定义与作用域", tag: "概念", durationMinutes: 20, completed: true, locked: false, knowledgePointId: "kp-lifecycle" },
-      { id: "p4", day: 5, title: "依赖注入：从 IoC 到三种注入方式", tag: "核心", durationMinutes: 25, completed: true, locked: false, knowledgePointId: "kp-di" },
-      { id: "p5", day: 5, title: "阅读《Spring 实战》3.1–3.2", tag: "资料", durationMinutes: 15, completed: false, locked: true, knowledgePointId: "kp-di" },
-      { id: "p6", day: 5, title: "3 道依赖注入自适应测题", tag: "练习", durationMinutes: 15, completed: false, locked: false, knowledgePointId: "kp-di" },
-      { id: "p7", day: 6, title: "Bean 生命周期与作用域", tag: "预习", durationMinutes: 30, completed: false, locked: false, knowledgePointId: "kp-lifecycle" },
-      { id: "p8", day: 6, title: "构造器注入迁移练习", tag: "练习", durationMinutes: 20, completed: false, locked: false, knowledgePointId: "kp-di" },
-      { id: "p9", day: 7, title: "周复盘：绘制 Spring 装配知识地图", tag: "复盘", durationMinutes: 20, completed: false, locked: false, knowledgePointId: "kp-config" },
-    ],
-    planAdjustment: {
-      id: "adj-1",
-      title: "补一个迁移练习",
-      status: "pending",
-      reason: "依赖方式选择题连续 2 次未达标，触发先修与迁移补救规则。",
-      ruleVersion: "planner-rule-v1.4",
-      changes: [
-        { kind: "added", title: "构造器注入迁移练习", detail: "周六 · 20 分钟 · 未锁定槽位" },
-        { kind: "moved", title: "Bean 生命周期预习", detail: "顺延至周日 · 保留原任务与依赖" },
-      ],
-      updatedAt: now,
-    },
     knowledgePoints: [
       { id: "kp-ioc", name: "IoC 容器", score: 78, previousScore: 66, confidence: 88, status: "已掌握", tone: "strong", note: "3 次不同题型均通过，概念稳定" },
       { id: "kp-di", name: "依赖注入方式", score: 54, previousScore: 48, confidence: 82, status: "薄弱", tone: "weak", note: "注入方式判断题错误 2 次，需区分必需/可选" },
@@ -246,14 +213,6 @@ export function createSeedDatabase(): WorkspaceDatabase {
     ],
     notifications: [
       {
-        id: "noti-1",
-        title: "今日计划已生成补救建议",
-        body: "基于昨天 2 道注入方式错题，AI 建议明天插入 20 分钟构造器注入迁移练习。",
-        timeLabel: "18 分钟前",
-        read: false,
-        targetView: "plan",
-      },
-      {
         id: "noti-2",
         title: "资料解析完成 · 4 个知识点已映射",
         body: "《Spring 实战 · 第 3 章.pdf》已完成索引，可在答疑中直接引用原文。",
@@ -262,15 +221,7 @@ export function createSeedDatabase(): WorkspaceDatabase {
         targetView: "library",
       },
     ],
-    auditEvents: [
-      {
-        id: "aud-1",
-        action: "plan.suggestion_created",
-        detail: "连续 2 次注入方式未达标，生成补救建议 adj-1",
-        ruleVersion: "planner-rule-v1.4",
-        createdAt: now,
-      },
-    ],
+    auditEvents: [],
     tutor: {
       lessonTitle: "把「构造器注入」真正讲明白",
       knowledgePointId: "kp-di",
@@ -299,15 +250,6 @@ export function classifyMastery(score: number): { status: MasteryStatus; tone: M
   return { status: "薄弱", tone: "weak" };
 }
 
-export function recalcGoalProgress(db: WorkspaceDatabase): void {
-  const total = db.planTasks.length;
-  const done = db.planTasks.filter((t) => t.completed).length;
-  const todayRemaining = db.todayTasks.filter((t) => !t.completed).length;
-  db.goal.weeklyProgress = total > 0 ? Math.min(100, Math.round((done / total) * 100) + 24) : 0;
-  db.goal.weeklyProgress = Math.min(100, Math.max(12, db.goal.weeklyProgress));
-  db.goal.remainingTasks = todayRemaining;
-}
-
 export function computeOverallMastery(points: KnowledgePoint[]): number {
   const evaluated = points.filter((p) => p.score > 0);
   if (!evaluated.length) return 0;
@@ -321,6 +263,11 @@ export async function readDb(): Promise<WorkspaceDatabase> {
   try {
     const raw = await fs.readFile(DB_FILE, "utf8");
     const parsed = JSON.parse(raw) as WorkspaceDatabase;
+    if (Array.isArray(parsed.notifications)) {
+      parsed.notifications = parsed.notifications.filter(
+        (n) => (n.targetView as string) !== "plan",
+      );
+    }
     memoryFallback = parsed;
     return structuredClone(parsed);
   } catch {
@@ -351,7 +298,6 @@ export async function mutateDb<T>(
 ): Promise<{ db: WorkspaceDatabase; result: T }> {
   const db = await readDb();
   const result = await mutator(db);
-  recalcGoalProgress(db);
   await persistDb(db);
   return { db, result };
 }

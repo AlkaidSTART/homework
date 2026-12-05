@@ -83,29 +83,6 @@ export async function POST(request: Request) {
       // Update focus minutes
       draft.profile.todayFocusMinutes += Math.max(2, Math.round(elapsedSeconds / 60));
 
-      // Update AI plan adjustment message dynamically
-      draft.planAdjustment = {
-        id: `adj-${Date.now()}`,
-        title: score === ASSESSMENT_QUESTIONS.length ? "进阶到 Bean 生命周期实验" : "补一个迁移练习",
-        status: "pending",
-        reason:
-          score === ASSESSMENT_QUESTIONS.length
-            ? `刚完成自适应测评全对（${score}/${ASSESSMENT_QUESTIONS.length}），建议减少重复概念讲解，提前安排迁移实验。`
-            : `自适应测评得分 ${score}/${ASSESSMENT_QUESTIONS.length}，建议针对错题知识点插入 20 分钟补救练习。`,
-        ruleVersion: "planner-rule-v1.4",
-        changes:
-          score === ASSESSMENT_QUESTIONS.length
-            ? [
-                { kind: "added", title: "Bean 生命周期初始化实验", detail: "周六 · 25 分钟 · 进阶迁移" },
-                { kind: "moved", title: "重复概念复盘", detail: "压缩 15 分钟 · 保留间隔复习" },
-              ]
-            : [
-                { kind: "added", title: "构造器注入迁移练习", detail: "周六 · 20 分钟 · 未锁定槽位" },
-                { kind: "moved", title: "Bean 生命周期预习", detail: "顺延至周日 · 保留原任务与依赖" },
-              ],
-        updatedAt: new Date().toISOString(),
-      };
-
       draft.auditEvents.unshift({
         id: `aud-${Date.now()}`,
         action: "assessment.completed",
@@ -123,9 +100,7 @@ export async function POST(request: Request) {
       knowledgePoints: db.knowledgePoints,
       evidence: db.evidence,
       todayTasks: db.todayTasks,
-      planAdjustment: db.planAdjustment,
       profile: db.profile,
-      goal: db.goal,
     });
   } catch {
     return NextResponse.json({ error: "测评提交失败" }, { status: 400 });

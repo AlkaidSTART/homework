@@ -5,8 +5,6 @@ import type {
   AgentMessage,
   AssessmentQuestion,
   LearnerProfile,
-  LearningGoal,
-  PlanTask,
   ViewId,
   WorkspaceDatabase,
 } from "@/lib/types";
@@ -27,16 +25,6 @@ interface WorkspaceState {
   hydrate: () => Promise<void>;
   refreshReport: () => Promise<void>;
   toggleTodayTask: (taskId: string, nextCompleted: boolean) => Promise<void>;
-  togglePlanTask: (taskId: string, nextCompleted: boolean) => Promise<void>;
-  toggleLockTask: (taskId: string, nextLocked: boolean) => Promise<void>;
-  createPlanTask: (payload: {
-    day: number;
-    title: string;
-    tag: PlanTask["tag"];
-    durationMinutes: number;
-  }) => Promise<void>;
-  deletePlanTask: (taskId: string) => Promise<void>;
-  adjustPlan: (action: "accept" | "decline" | "undo" | "replan") => Promise<void>;
   submitQuickCheck: (answer: number) => Promise<void>;
   submitTutorCheck: (answer: number) => Promise<void>;
   queueTutorReview: () => Promise<void>;
@@ -56,7 +44,6 @@ interface WorkspaceState {
   markAllNotificationsRead: () => Promise<void>;
   saveSettings: (payload: {
     profile: Partial<LearnerProfile>;
-    goal: Partial<LearningGoal>;
   }) => Promise<void>;
   resetWorkspace: () => Promise<void>;
 }
@@ -132,7 +119,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     const res = await fetch(`/api/tasks/${taskId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scope: "today", completed: nextCompleted }),
+      body: JSON.stringify({ completed: nextCompleted }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -147,145 +134,12 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
               ...state.db,
               todayTasks: data.todayTasks,
               profile: data.profile,
-              goal: data.goal,
               weeklyRhythm: data.weeklyRhythm,
             },
           }
         : state,
     );
     useUIStore.getState().notify(nextCompleted ? "已完成今日任务，专注时长已同步" : "已恢复任务为未完成");
-    void get().refreshReport();
-  },
-
-  togglePlanTask: async (taskId, nextCompleted) => {
-    const res = await fetch(`/api/tasks/${taskId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scope: "plan", completed: nextCompleted }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "无法更新该计划任务");
-      return;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              planTasks: data.planTasks,
-              goal: data.goal,
-            },
-          }
-        : state,
-    );
-    void get().refreshReport();
-  },
-
-  toggleLockTask: async (taskId, nextLocked) => {
-    const res = await fetch(`/api/tasks/${taskId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scope: "plan", locked: nextLocked }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "锁定操作失败");
-      return;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              planTasks: data.planTasks,
-              goal: data.goal,
-            },
-          }
-        : state,
-    );
-    useUIStore.getState().notify(nextLocked ? "已锁定任务，AI 调整时不会移动" : "已解锁任务");
-  },
-
-  createPlanTask: async (payload) => {
-    const res = await fetch("/api/tasks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "创建任务失败");
-      return;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              planTasks: data.planTasks,
-              goal: data.goal,
-            },
-          }
-        : state,
-    );
-    useUIStore.getState().setSelectedPlanDay(payload.day);
-    useUIStore.getState().notify(`已添加任务「${payload.title}」`);
-    void get().refreshReport();
-  },
-
-  deletePlanTask: async (taskId) => {
-    const res = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "删除任务失败");
-      return;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              planTasks: data.planTasks,
-              goal: data.goal,
-            },
-          }
-        : state,
-    );
-    useUIStore.getState().notify("已删除该学习任务");
-    void get().refreshReport();
-  },
-
-  adjustPlan: async (action) => {
-    const res = await fetch("/api/plan/adjust", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "计划调整失败");
-      return;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              planTasks: data.planTasks,
-              planAdjustment: data.planAdjustment,
-              goal: data.goal,
-              auditEvents: data.auditEvents ?? state.db.auditEvents,
-            },
-          }
-        : state,
-    );
-    useUIStore.getState().notify(data.message ?? "计划已更新");
     void get().refreshReport();
   },
 
@@ -451,9 +305,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
               knowledgePoints: data.knowledgePoints,
               evidence: data.evidence,
               todayTasks: data.todayTasks,
-              planAdjustment: data.planAdjustment,
               profile: data.profile,
-              goal: data.goal,
               assessmentHistory: [data.record, ...state.db.assessmentHistory],
             },
           }

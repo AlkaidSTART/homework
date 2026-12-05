@@ -1,6 +1,5 @@
 export type ViewId =
   | "today"
-  | "plan"
   | "diagnosis"
   | "tutor"
   | "library"
@@ -17,18 +16,8 @@ export interface LearnerProfile {
   levelLabel: string;
   streakDays: number;
   todayFocusMinutes: number;
-  weeklyHoursTarget: number;
   explanationStyle: "analogy" | "code-first" | "concise";
   remindersEnabled: boolean;
-}
-
-export interface LearningGoal {
-  topic: string;
-  title: string;
-  description: string;
-  deadlineLabel: string;
-  weeklyProgress: number;
-  remainingTasks: number;
 }
 
 export interface TodayTask {
@@ -39,34 +28,6 @@ export interface TodayTask {
   description: string;
   completed: boolean;
   knowledgePointId: string;
-}
-
-export interface PlanTask {
-  id: string;
-  day: number; // 1 (Mon) - 7 (Sun)
-  title: string;
-  tag: "复习" | "资料" | "概念" | "核心" | "练习" | "预习" | "复盘";
-  durationMinutes: number;
-  completed: boolean;
-  locked: boolean;
-  knowledgePointId?: string;
-}
-
-export interface PlanAdjustmentChange {
-  kind: "added" | "moved";
-  title: string;
-  detail: string;
-}
-
-export interface PlanAdjustment {
-  id: string;
-  title: string;
-  status: "pending" | "accepted" | "declined";
-  reason: string;
-  ruleVersion: string;
-  changes: PlanAdjustmentChange[];
-  addedTaskId?: string;
-  updatedAt: string;
 }
 
 export interface KnowledgePoint {
@@ -169,10 +130,7 @@ export interface DiagnosisCheckState {
 
 export interface WorkspaceDatabase {
   profile: LearnerProfile;
-  goal: LearningGoal;
   todayTasks: TodayTask[];
-  planTasks: PlanTask[];
-  planAdjustment: PlanAdjustment;
   knowledgePoints: KnowledgePoint[];
   evidence: EvidenceRecord[];
   materials: StudyMaterial[];

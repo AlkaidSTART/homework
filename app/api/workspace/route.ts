@@ -1,6 +1,6 @@
 import { NextResponse, connection } from "next/server";
 import { computeOverallMastery, mutateDb, readDb, resetDb } from "@/lib/store";
-import type { LearnerProfile, LearningGoal } from "@/lib/types";
+import type { LearnerProfile } from "@/lib/types";
 
 export async function GET() {
   await connection();
@@ -17,7 +17,6 @@ export async function PATCH(request: Request) {
       action?: "reset" | "markAllNotificationsRead" | "markNotificationRead";
       notificationId?: string;
       profile?: Partial<LearnerProfile>;
-      goal?: Partial<LearningGoal>;
     };
 
     if (body.action === "reset") {
@@ -39,9 +38,6 @@ export async function PATCH(request: Request) {
       }
       if (body.profile) {
         draft.profile = { ...draft.profile, ...body.profile };
-      }
-      if (body.goal) {
-        draft.goal = { ...draft.goal, ...body.goal };
       }
     });
 

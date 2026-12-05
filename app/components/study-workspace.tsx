@@ -10,6 +10,7 @@ import { useUIStore, useWorkspaceStore } from "@/store";
 import { AgentPanel } from "./agent-panel";
 import { pageVariants, SPRING_SNAPPY } from "./motion-primitives";
 import { CommandPalette, NotificationPopover, SettingsModal } from "./overlays";
+import { ThemeToggle } from "./theme-toggle";
 import { Icon } from "./ui-icon";
 import {
   AssessmentView,
@@ -18,7 +19,7 @@ import {
   ReportView,
   TutorView,
 } from "./views/learning-views";
-import { PlanView, TodayView } from "./views/today-plan-views";
+import { TodayView } from "./views/today-plan-views";
 import { UserCenterView } from "./views/user-center-view";
 
 const SHELL_CLASS =
@@ -60,11 +61,6 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const isStreaming = useWorkspaceStore((s) => s.isStreaming);
   const hydrate = useWorkspaceStore((s) => s.hydrate);
   const toggleTodayTask = useWorkspaceStore((s) => s.toggleTodayTask);
-  const togglePlanTask = useWorkspaceStore((s) => s.togglePlanTask);
-  const toggleLockTask = useWorkspaceStore((s) => s.toggleLockTask);
-  const createPlanTask = useWorkspaceStore((s) => s.createPlanTask);
-  const deletePlanTask = useWorkspaceStore((s) => s.deletePlanTask);
-  const adjustPlan = useWorkspaceStore((s) => s.adjustPlan);
   const submitQuickCheck = useWorkspaceStore((s) => s.submitQuickCheck);
   const submitTutorCheck = useWorkspaceStore((s) => s.submitTutorCheck);
   const queueTutorReview = useWorkspaceStore((s) => s.queueTutorReview);
@@ -129,9 +125,10 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
     [openMaterialCitation, pathname, router],
   );
 
-  const activeView: ViewId =
+  const resolvedView: ViewId =
     getViewByPathname(pathname) ??
     (currentView === "user" && pathname === "/" ? (initialView ?? "today") : currentView);
+  const activeView: ViewId = ROUTE_BY_ID[resolvedView] ? resolvedView : "today";
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -213,11 +210,10 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
 
   const sidebarContent = (
     <>
-      <div className="flex items-center justify-between">
-        <Brand />
+      <div className="flex items-center justify-end lg:hidden">
         <button
           type="button"
-          className="tiny-icon-button lg:hidden"
+          className="tiny-icon-button"
           onClick={() => setMobileNavOpen(false)}
           aria-label="关闭导航栏"
         >
@@ -225,7 +221,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         </button>
       </div>
 
-      <nav className="relative z-[1] mt-6 flex flex-col gap-5" aria-label="主导航">
+      <nav className="relative z-[1] mt-2 flex flex-col gap-5 lg:mt-1" aria-label="主导航">
         {NAV_GROUPS.map((group) => (
           <div className="flex flex-col gap-[2px]" key={group.label}>
             <p className="m-0 mb-1.5 ml-2.5 text-[11px] font-semibold tracking-[0.04em] text-muted-light">
@@ -250,12 +246,12 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                   {isActive && (
                     <motion.span
                       layoutId="nav-active-pill"
-                      className="absolute inset-0 z-0 rounded-[11px] border border-[var(--line-tint)] bg-surface-tint shadow-xs"
+                      className="absolute inset-0 z-0 rounded-[11px] border border-line-strong bg-paper shadow-xs"
                       transition={SPRING_SNAPPY}
                     />
                   )}
                   <span className="relative z-[1] flex w-full items-center gap-[10px]">
-                    <span className={isActive ? "text-emerald" : "text-muted"}>
+                    <span className={isActive ? "text-accent" : "text-muted"}>
                       <Icon name={item.icon} size={18} />
                     </span>
                     <span className="flex-1 text-[13.5px]">{item.label}</span>
@@ -263,7 +259,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                       <em
                         className={`grid h-[20px] min-w-[20px] place-items-center rounded-[6px] px-[5px] text-[11px] font-bold not-italic ${
                           isActive
-                            ? "bg-forest text-lime"
+                            ? "bg-[#ff6670] text-white"
                             : "bg-[var(--amber-bg)] text-amber"
                         }`}
                       >
@@ -298,9 +294,9 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         </div>
       </nav>
 
-      <div className="relative z-[1] mt-auto rounded-[16px] border border-[var(--line-tint)] bg-surface-tint p-3.5">
+      <div className="relative z-[1] mt-auto rounded-[16px] border border-line bg-paper p-3.5 shadow-xs">
         <div className="flex items-center gap-2 text-[12px] font-medium text-ink-soft">
-          <span className="grid h-6 w-6 place-items-center rounded-[7px] bg-mint text-emerald">
+          <span className="grid h-6 w-6 place-items-center rounded-[7px] bg-[var(--success-bg)] text-success">
             <Icon name="target" size={14} />
           </span>
           <span>本周目标</span>
@@ -320,7 +316,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
           aria-label="本周目标完成进度"
         >
           <i
-            className="block h-full rounded-[inherit] bg-emerald transition-[width] duration-300"
+            className="block h-full rounded-[inherit] bg-[linear-gradient(90deg,#598987_0%,#678f8d_38%,#77a88d_72%,#ffd000_100%)] transition-[width] duration-300"
             style={{ width: `${db.goal.weeklyProgress}%` }}
           />
         </div>
@@ -343,7 +339,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
           aria-label="打开用户中心"
           aria-current={activeView === "user" ? "page" : undefined}
         >
-          <span className="grid h-8 w-8 flex-none place-items-center rounded-[10px] bg-[linear-gradient(145deg,#f3e5cd,#dfc9a5)] font-serif text-[14px] font-bold text-[#3f311f] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
+          <span className="grid h-8 w-8 flex-none place-items-center rounded-[10px] border border-[var(--line-tint)] bg-surface-tint font-serif text-[14px] font-bold text-accent">
             {db.profile.avatarChar}
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
@@ -383,7 +379,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
       <AnimatePresence>
         {mobileNavOpen && (
           <motion.div
-            className="fixed inset-0 z-50 flex bg-[rgba(15,26,19,0.42)] backdrop-blur-[6px] lg:hidden"
+            className="fixed inset-0 z-50 flex bg-[var(--backdrop)] backdrop-blur-[6px] lg:hidden"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -440,6 +436,8 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
               </kbd>
             </button>
 
+            <ThemeToggle />
+
             <button
               className="relative grid h-[34px] w-[34px] place-items-center rounded-[10px] border border-transparent bg-transparent text-muted transition-colors duration-150 hover:border-line hover:bg-paper hover:text-ink"
               type="button"
@@ -459,8 +457,8 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
             <button
               className={`relative inline-flex h-[34px] items-center gap-[6px] rounded-[10px] border px-3 text-[12.5px] font-semibold transition-all duration-[160ms] ${
                 agentPanelOpen
-                  ? "border-[var(--line-tint)] bg-surface-tint text-ink hover:bg-mint [&>svg:first-child]:text-emerald"
-                  : "border-transparent bg-forest text-[#f4f8f0] shadow-[0_6px_14px_-4px_rgba(24,48,34,0.26)] hover:bg-forest-2 [&>svg:first-child]:text-lime"
+                  ? "border-line-strong bg-paper text-ink shadow-xs hover:bg-surface-hover [&>svg:first-child]:text-accent"
+                  : "border-transparent bg-forest text-white shadow-xs hover:bg-forest-2 [&>svg:first-child]:text-[#ffd000]"
               }`}
               type="button"
               aria-expanded={agentPanelOpen}
@@ -472,7 +470,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
               <span className="hidden sm:inline">伴学助手</span>
               {isStreaming && !agentPanelOpen && (
                 <i
-                  className="h-[6px] w-[6px] animate-[typing_1.2s_infinite_ease-in-out] rounded-full bg-lime"
+                  className="h-[6px] w-[6px] animate-[typing_1.2s_infinite_ease-in-out] rounded-full bg-white"
                   aria-hidden="true"
                 />
               )}
@@ -509,18 +507,6 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                   onNavigate={handleNavigate}
                   onAskAgent={askAgent}
                   onToggleTodayTask={toggleTodayTask}
-                />
-              )}
-              {activeView === "plan" && (
-                <PlanView
-                  db={db}
-                  notify={notify}
-                  onAskAgent={askAgent}
-                  onTogglePlanTask={togglePlanTask}
-                  onToggleLockTask={toggleLockTask}
-                  onCreatePlanTask={createPlanTask}
-                  onDeletePlanTask={deletePlanTask}
-                  onAdjustPlan={adjustPlan}
                 />
               )}
               {activeView === "diagnosis" && (
@@ -565,7 +551,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
               )}
               {activeView === "user" && (
                 <UserCenterView
-                  key={`${db.profile.name}-${db.profile.levelLabel}-${db.goal.title}-${db.profile.weeklyHoursTarget}-${db.profile.explanationStyle}-${db.profile.remindersEnabled}`}
+                  key={`${db.profile.name}-${db.profile.levelLabel}-${db.profile.explanationStyle}-${db.profile.remindersEnabled}`}
                   db={db}
                   overallMastery={overallMastery}
                   notify={notify}
@@ -600,10 +586,9 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
       />
 
       <SettingsModal
-        key={`${db.goal.title}-${db.profile.weeklyHoursTarget}-${db.profile.explanationStyle}`}
+        key={db.profile.explanationStyle}
         open={settingsOpen}
         profile={db.profile}
-        goal={db.goal}
         onClose={() => setSettingsOpen(false)}
         onSave={saveSettings}
         onResetDemo={resetWorkspace}
@@ -612,7 +597,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
       <AnimatePresence>
         {toast && (
           <motion.div
-            className="fixed bottom-6 left-1/2 z-[80] inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[rgba(199,238,122,0.3)] bg-[rgba(23,46,32,0.96)] px-[18px] py-[10px] text-[13px] font-medium text-[#f4f8f0] shadow-[0_16px_36px_rgba(15,26,19,0.28)] backdrop-blur-[12px] [&_svg]:text-lime"
+            className="toast-pill fixed bottom-6 left-1/2 z-[80] inline-flex -translate-x-1/2 items-center gap-2 rounded-full px-[18px] py-[10px] text-[13px] font-medium"
             role="status"
             aria-live="polite"
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
@@ -625,25 +610,6 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
-  );
-}
-
-function Brand() {
-  return (
-    <div className="relative z-[1] flex min-h-[36px] items-center gap-2.5 px-2">
-      <span
-        className="relative inline-block h-[28px] w-[28px] flex-[0_0_28px] -rotate-3 rounded-[9px] bg-[linear-gradient(135deg,#1d3a29,var(--forest))] shadow-[0_6px_14px_rgba(24,48,34,0.18)]"
-        aria-hidden="true"
-      >
-        <i className="absolute top-[6px] left-[7px] block h-[11px] w-[5px] rotate-[36deg] rounded-full bg-lime" />
-        <i className="absolute top-[6px] left-[14px] block h-[8px] w-[5px] -rotate-[38deg] rounded-full bg-lime" />
-        <i className="absolute right-[5px] bottom-[5px] block h-[5px] w-[5px] rounded-full bg-lime" />
-      </span>
-      <span className="text-[17px] font-bold tracking-[0.04em] text-ink">智学伴</span>
-      <span className="rounded-[6px] border border-[var(--line-tint)] bg-surface-tint px-[6px] py-[1px] text-[11px] leading-[1.3] font-bold tracking-[0.06em] text-emerald">
-        AI
-      </span>
     </div>
   );
 }

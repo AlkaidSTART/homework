@@ -13,14 +13,14 @@ import {
 import { Icon } from "../ui-icon";
 
 const TONE_BADGE: Record<string, string> = {
-  strong: "bg-mint text-emerald",
+  strong: "bg-success-bg text-success",
   growing: "bg-[var(--amber-bg)] text-amber",
   weak: "bg-[var(--orange-bg)] text-orange",
   new: "bg-surface-hover text-muted",
 };
 
 const TONE_BAR: Record<string, string> = {
-  strong: "bg-emerald",
+  strong: "bg-success",
   growing: "bg-amber",
   weak: "bg-orange",
   new: "bg-muted-light",
@@ -77,7 +77,7 @@ export function DiagnosisView({
         <div className="flex flex-none items-baseline gap-4">
           <div className="text-right">
             <span className="block text-[11px] text-muted-light">综合掌握度</span>
-            <strong className="font-serif text-[46px] leading-none font-normal text-forest tabular-nums">
+            <strong className="font-serif text-[46px] leading-none font-normal text-ink tabular-nums">
               {overallMastery}
               <small className="ml-0.5 font-sans text-[13px] font-medium text-muted-light">
                 /100
@@ -168,7 +168,7 @@ export function DiagnosisView({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="rounded-[7px] border border-line bg-paper px-2.5 py-1 text-[11.5px] font-medium text-ink-soft hover:border-[var(--line-strong)] hover:text-forest"
+                  className="rounded-[7px] border border-line bg-paper px-2.5 py-1 text-[11.5px] font-medium text-ink-soft hover:border-[var(--line-strong)] hover:text-ink"
                   onClick={() => onAskAgent(`帮我解释「${point.name}」的掌握依据和提升建议`)}
                 >
                   问依据
@@ -176,7 +176,7 @@ export function DiagnosisView({
                 {point.tone === "weak" && (
                   <button
                     type="button"
-                    className="rounded-[7px] bg-forest px-2.5 py-1 text-[11.5px] font-semibold text-lime hover:bg-forest-2"
+                    className="rounded-[7px] bg-accent px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-accent-strong"
                     onClick={() => onNavigate("tutor")}
                   >
                     去补救
@@ -335,7 +335,7 @@ const TUTOR_STEPS = [
 
 function renderHighlightedLine(line: string) {
   if (line.trim().startsWith("@")) {
-    return <span className="text-[#c9f07c]">{line}</span>;
+    return <span className="text-[#77a88d]">{line}</span>;
   }
   const tokens = line.split(
     /(\b(?:public|class|return|new)\b|\b(?:CoffeeConfig|CoffeeBean|ArabicaCoffeeBean|CoffeeMaker)\b)/g,
@@ -343,14 +343,14 @@ function renderHighlightedLine(line: string) {
   return tokens.map((part, idx) => {
     if (/^(public|class|return|new)$/.test(part)) {
       return (
-        <span key={idx} className="text-[#8ad4a4]">
+        <span key={idx} className="text-[#ffd000]">
           {part}
         </span>
       );
     }
     if (/^(CoffeeConfig|CoffeeBean|ArabicaCoffeeBean|CoffeeMaker)$/.test(part)) {
       return (
-        <span key={idx} className="text-[#f3d18a]">
+        <span key={idx} className="text-[#ff8a92]">
           {part}
         </span>
       );
@@ -506,11 +506,11 @@ export function TutorView({
 
         {/* Right: Sticky Code Playground + Inline Understanding Check */}
         <aside className="flex flex-col gap-6 lg:sticky lg:top-6">
-          <div className="overflow-hidden rounded-[16px] bg-[#16231b] text-[#e8f0e9] shadow-md">
+          <div className="overflow-hidden rounded-[16px] border border-[var(--code-border)] bg-[var(--code-bg)] text-[#e2e8f0] shadow-md">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-[12px]">
               <div className="flex items-center gap-2">
                 <span className="font-mono font-medium text-white/90">CoffeeConfig.java</span>
-                <span className="rounded bg-white/10 px-1.5 py-px font-mono text-[10px] text-lime">
+                <span className="rounded bg-white/10 px-1.5 py-px font-mono text-[10px] text-[#fff6cc]">
                   步骤 {TUTOR_STEPS[activeStep]?.num} 联动
                 </span>
               </div>
@@ -529,8 +529,8 @@ export function TutorView({
                   <div
                     className={`flex gap-4 px-4 transition-colors ${
                       isHighlighted
-                        ? "border-l-2 border-l-lime bg-white/[0.08]"
-                        : "border-l-2 border-l-transparent opacity-70"
+                        ? "border-l-2 border-l-[#77a88d] bg-white/[0.08]"
+                        : "border-l-2 border-l-transparent opacity-65"
                     }`}
                     key={index}
                   >
@@ -870,7 +870,7 @@ export function LibraryView({
                       onClick={() =>
                         onAskAgent(`结合《${selectedDocument.name}》帮我精讲「${concept}」`)
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line-tint)] bg-surface-tint px-3 py-1 text-[12.5px] font-medium text-forest transition-colors hover:border-emerald hover:bg-[#e7f4ec]"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line-tint)] bg-surface-tint px-3 py-1 text-[12.5px] font-medium text-accent transition-colors hover:border-accent hover:bg-mint"
                     >
                       <Icon name="sparkles" size={12} /> {concept}
                     </button>
@@ -1006,7 +1006,7 @@ export function AssessmentView({
       {/* Focused Distraction-Free Exam Header */}
       <div className="flex items-center justify-between text-[12.5px] text-muted">
         <div className="flex items-center gap-2.5">
-          <span className="font-mono font-semibold text-forest">
+          <span className="font-mono font-semibold text-accent">
             {completed
               ? "测评已完成"
               : `第 ${questionIndex + 1} / ${questions.length} 题`}
@@ -1092,11 +1092,11 @@ export function AssessmentView({
                     <span
                       className={`grid h-7 w-7 flex-none place-items-center rounded-[8px] font-mono text-[12px] font-bold ${
                         isCorrect
-                          ? "bg-emerald text-white"
+                          ? "bg-success text-white"
                           : isWrong
                             ? "bg-red text-white"
                             : isSelected
-                              ? "bg-lime text-forest"
+                              ? "bg-white/20 text-white"
                               : "bg-surface-hover text-muted"
                       }`}
                     >
@@ -1338,7 +1338,7 @@ export function ReportView({
           <div>
             <span className="section-kicker">掌握度曲线</span>
             <div className="mt-1 flex items-baseline gap-3">
-              <strong className="font-serif text-[32px] leading-none font-normal text-forest tabular-nums">
+              <strong className="font-serif text-[32px] leading-none font-normal text-ink tabular-nums">
                 {activePoint?.value ?? report.overallMastery}
               </strong>
               <span className="text-[13px] text-muted">

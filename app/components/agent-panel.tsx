@@ -8,19 +8,17 @@ import { EASE_EDITORIAL, SPRING_SNAPPY } from "./motion-primitives";
 import { Icon } from "./ui-icon";
 
 const QUICK_PROMPTS: Record<ViewId, string[]> = {
-  today: ["再举一个例子", "出 3 道练习题", "帮我调整今日计划"],
-  plan: ["检查本周计划是否合理", "为什么安排注解与反射复习", "帮我制定下周计划"],
-  diagnosis: ["解释依赖注入薄弱的证据", "给我 1 道快速验证题", "制定补救路径"],
+  today: ["再举一个例子", "出 3 道练习题", "总结今日核心要点"],
+  diagnosis: ["解释依赖注入薄弱的证据", "给我 1 道快速验证题", "给出薄弱点补救建议"],
   tutor: ["再举个生活类比", "只给思路不给答案", "检查我是否理解"],
-  library: ["总结已上传资料的核心考点", "基于资料出 2 道题", "怎么映射进计划"],
+  library: ["总结已上传资料的核心考点", "基于资料出 2 道题", "提取关键原文引用"],
   assessment: ["给我一个不剧透的提示", "解释必需与可选依赖区别", "复盘最近错题"],
-  report: ["详细解读本周学习报告", "分析掌握度变化原因", "帮我制定下周计划"],
-  user: ["帮我调整每周学习时长目标", "哪种讲解风格最适合我", "总结我目前的薄弱环节"],
+  report: ["详细解读本周学习报告", "分析掌握度变化原因", "给出下一步练习建议"],
+  user: ["哪种讲解风格最适合我", "总结我目前的薄弱环节", "帮我梳理近期学习重点"],
 };
 
 const VIEW_CONTEXT_TITLE: Record<ViewId, { title: string; step: string }> = {
   today: { title: "Spring Boot · 依赖注入", step: "03 / 06" },
-  plan: { title: "第 49 周 · 动态计划", step: "PLAN" },
   diagnosis: { title: "掌握图谱 · 证据链", step: "MAP" },
   tutor: { title: "构造器注入 · 分步辅导", step: "LESSON" },
   library: { title: "知识库 · 原文引用索引", step: "RAG" },
@@ -92,7 +90,7 @@ export function AgentPanel({
       <AnimatePresence>
         {open && (
           <motion.div
-            className="fixed inset-0 z-[34] bg-[rgba(15,26,19,0.36)] backdrop-blur-[4px] xl:hidden"
+            className="fixed inset-0 z-[34] bg-[var(--backdrop)] backdrop-blur-[4px] xl:hidden"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -116,7 +114,7 @@ export function AgentPanel({
           <header className="flex min-h-[64px] items-center justify-between border-b border-line px-4 py-3">
             <div className="flex items-center gap-2.5">
               <motion.span
-                className="grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-forest text-lime shadow-[0_6px_14px_rgba(24,48,34,0.18)]"
+                className="grid h-9 w-9 flex-none place-items-center rounded-[11px] bg-[linear-gradient(135deg,#598987_0%,#678f8d_55%,#77a88d_100%)] text-white shadow-[0_6px_16px_-3px_rgba(89,137,135,0.4)]"
                 whileHover={{ rotate: 6, scale: 1.03 }}
                 transition={SPRING_SNAPPY}
               >
@@ -125,7 +123,7 @@ export function AgentPanel({
               <div>
                 <div className="flex items-center gap-2">
                   <strong className="text-[14px] font-bold text-ink">伴学助手</strong>
-                  <span className="inline-flex items-center gap-[5px] text-[11.5px] font-semibold text-emerald before:h-[6px] before:w-[6px] before:rounded-full before:bg-emerald before:content-['']">
+                  <span className="inline-flex items-center gap-[5px] text-[11.5px] font-semibold text-success before:h-[6px] before:w-[6px] before:rounded-full before:bg-success before:content-['']">
                     {isStreaming ? "生成中" : "在线"}
                   </span>
                 </div>
@@ -271,8 +269,8 @@ export function AgentPanel({
                       <div
                         className={`px-3.5 py-2.5 text-[13.5px] leading-[1.65] whitespace-pre-wrap [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 ${
                           isUser
-                            ? "rounded-[15px_5px_15px_15px] bg-forest text-[#f4f7f2] shadow-[0_4px_12px_-4px_rgba(24,48,34,0.2)]"
-                            : "rounded-[5px_15px_15px_15px] bg-surface-subtle text-ink"
+                            ? "rounded-[15px_5px_15px_15px] bg-accent text-white shadow-[0_6px_16px_-6px_rgba(89,137,135,0.42)]"
+                            : "rounded-[5px_15px_15px_15px] border border-line bg-surface-subtle text-ink"
                         }`}
                       >
                         {message.body.split("\n").map((line, index) =>
@@ -396,12 +394,12 @@ export function AgentPanel({
                 className="min-w-0 flex-1 border-0 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-muted-light"
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
-                placeholder="接着问，或让我调整计划…"
+                placeholder="接着问，结合学情与资料实时解答…"
                 aria-label="向伴学助手提问"
               />
               <motion.button
                 whileTap={{ scale: 0.92 }}
-                className="grid h-8 w-8 flex-none place-items-center rounded-[9px] border-0 bg-forest text-lime transition-colors duration-150 hover:bg-forest-2 disabled:opacity-35"
+                className="grid h-8 w-8 flex-none place-items-center rounded-[9px] border-0 bg-accent text-white transition-colors duration-150 hover:bg-accent-strong disabled:opacity-35"
                 type="submit"
                 disabled={!input.trim() || isStreaming}
                 aria-label="发送消息"

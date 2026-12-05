@@ -110,46 +110,55 @@ export function UserCenterView({
         }
       />
 
-      {/* Profile Hero Summary */}
+      {/* Profile Hero Summary — Pure White Card with 5-Color Decorative Ribbon */}
       <motion.section
-        className="relative flex flex-col justify-between gap-5 overflow-hidden rounded-[var(--radius-xl)] bg-[radial-gradient(circle_at_85%_20%,rgba(199,238,122,0.16),transparent_42%),linear-gradient(125deg,#183022_0%,#21402e_60%,#1a3425_100%)] px-6 py-6 text-[#f6f9f2] shadow-forest sm:px-7 md:flex-row md:items-center"
+        className="hero-obsidian relative flex flex-col justify-between gap-5 overflow-hidden rounded-[var(--radius-xl)] px-6 py-6 sm:px-7 md:flex-row md:items-center"
         variants={staggerItem}
       >
         <div className="flex items-center gap-4">
-          <span className="grid h-14 w-14 flex-none place-items-center rounded-[16px] bg-[linear-gradient(145deg,#f3e5cd,#dfc9a5)] font-serif text-[24px] font-bold text-[#3f311f] shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
+          <span className="grid h-14 w-14 flex-none place-items-center rounded-[16px] border border-[var(--line-tint)] bg-surface-tint font-serif text-[24px] font-bold text-accent">
             {db.profile.avatarChar}
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="m-0 text-[20px] font-bold tracking-[-0.02em] text-white">
+              <h2 className="m-0 text-[20px] font-bold tracking-[-0.02em] text-ink">
                 {db.profile.name}
               </h2>
-              <span className="rounded-full border border-[rgba(199,238,122,0.34)] bg-[rgba(199,238,122,0.14)] px-2.5 py-[2px] text-[11.5px] font-semibold text-lime">
+              <span className="rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-[2px] text-[11.5px] font-semibold text-success">
                 {db.profile.levelLabel}
               </span>
             </div>
-            <p className="mt-1.5 mb-0 text-[13px] text-[rgba(237,244,234,0.85)]">
+            <p className="mt-1.5 mb-0 text-[13px] text-muted">
               当前目标：{db.goal.title} · {db.goal.deadlineLabel}
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
-          <div className="rounded-[14px] border border-white/14 bg-white/[0.07] px-3.5 py-2.5">
-            <span className="block text-[11.5px] text-[rgba(237,244,234,0.78)]">连续学习</span>
-            <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-lime tabular-nums">
+          <div className="rounded-[14px] border border-line bg-surface-subtle px-3.5 py-2.5">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
+              <i className="h-1.5 w-1.5 rounded-full bg-[#ffd000]" aria-hidden="true" />
+              连续学习
+            </span>
+            <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-ink tabular-nums">
               {db.profile.streakDays} 天
             </strong>
           </div>
-          <div className="rounded-[14px] border border-white/14 bg-white/[0.07] px-3.5 py-2.5">
-            <span className="block text-[11.5px] text-[rgba(237,244,234,0.78)]">综合掌握度</span>
-            <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-white tabular-nums">
+          <div className="rounded-[14px] border border-line bg-surface-subtle px-3.5 py-2.5">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
+              <i className="h-1.5 w-1.5 rounded-full bg-[#77a88d]" aria-hidden="true" />
+              综合掌握度
+            </span>
+            <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-success tabular-nums">
               {overallMastery}%
             </strong>
           </div>
-          <div className="rounded-[14px] border border-white/14 bg-white/[0.07] px-3.5 py-2.5">
-            <span className="block text-[11.5px] text-[rgba(237,244,234,0.78)]">今日专注</span>
-            <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-white tabular-nums">
+          <div className="rounded-[14px] border border-line bg-surface-subtle px-3.5 py-2.5">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-muted">
+              <i className="h-1.5 w-1.5 rounded-full bg-[#598987]" aria-hidden="true" />
+              今日专注
+            </span>
+            <strong className="mt-0.5 block font-serif text-[22px] leading-tight font-normal text-ink tabular-nums">
               {db.profile.todayFocusMinutes}m
             </strong>
           </div>

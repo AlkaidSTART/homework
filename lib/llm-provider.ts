@@ -8,7 +8,6 @@ import type { ViewId, WorkspaceDatabase } from "./types";
 
 const VIEW_LABELS: Record<ViewId, string> = {
   today: "今日学习工作台",
-  plan: "一周学习计划",
   diagnosis: "学习诊断与掌握图谱",
   tutor: "AI 分步辅导",
   library: "个人资料库与原文引用",
@@ -92,8 +91,7 @@ export function buildStudySystemPrompt(
 
   const basePrompt = [
     "你是「智学伴」个性化学习工作台的伴学助手，请使用清晰、鼓励且有条理的中文回答。",
-    `学习者：${db.profile.name}（${db.profile.levelLabel}），每周目标 ${db.profile.weeklyHoursTarget} 小时。`,
-    `当前学习目标：${db.goal.topic} - ${db.goal.title}（${db.goal.description}）。`,
+    `学习者：${db.profile.name}（${db.profile.levelLabel}）。`,
     `当前所在页面：${VIEW_LABELS[activeView]}。`,
     `讲解偏好：${styleMap[db.profile.explanationStyle]}。`,
     weakPoints ? `当前薄弱知识点：${weakPoints}。` : "",

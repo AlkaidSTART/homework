@@ -24,15 +24,6 @@ export const WORKSPACE_ROUTES: WorkspaceRouteConfig[] = [
     hint: "页面",
   },
   {
-    id: "plan",
-    path: "/",
-    label: "学习计划",
-    commandLabel: "一周学习计划",
-    group: "学习闭环",
-    icon: "map",
-    hint: "页面",
-  },
-  {
     id: "diagnosis",
     path: "/",
     label: "学习诊断",

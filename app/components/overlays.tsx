@@ -6,9 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { NAV_COMMANDS } from "@/lib/routes";
 import type {
   LearnerProfile,
-  LearningGoal,
   NotificationItem,
-  PlanTask,
   StudyMaterial,
   ViewId,
   WorkspaceDatabase,
@@ -17,7 +15,7 @@ import { SPRING_SNAPPY } from "./motion-primitives";
 import { Icon } from "./ui-icon";
 
 const MODAL_BACKDROP_CLASS =
-  "fixed inset-0 z-[60] grid place-items-center bg-[rgba(15,26,19,0.46)] p-4 sm:p-6 backdrop-blur-[8px]";
+  "fixed inset-0 z-[60] grid place-items-center bg-[var(--backdrop)] p-4 sm:p-6 backdrop-blur-[8px]";
 
 const MODAL_PANEL_CLASS =
   "w-full max-w-[520px] overflow-hidden rounded-[22px] border border-line-strong bg-paper text-ink shadow-md";
@@ -312,186 +310,21 @@ export function NotificationPopover({
   );
 }
 
-export function AddTaskModal({
-  open,
-  defaultDay,
-  onClose,
-  onSubmit,
-}: {
-  open: boolean;
-  defaultDay: number;
-  onClose: () => void;
-  onSubmit: (payload: {
-    day: number;
-    title: string;
-    tag: PlanTask["tag"];
-    durationMinutes: number;
-  }) => Promise<void>;
-}) {
-  const [title, setTitle] = useState("");
-  const [day, setDay] = useState(defaultDay);
-  const [tag, setTag] = useState<PlanTask["tag"]>("练习");
-  const [durationMinutes, setDurationMinutes] = useState(20);
-  const [saving, setSaving] = useState(false);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || saving) return;
-    setSaving(true);
-    await onSubmit({ day, title: title.trim(), tag, durationMinutes });
-    setSaving(false);
-    setTitle("");
-    onClose();
-  };
-
-  return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className={MODAL_BACKDROP_CLASS}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-        >
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="add-task-modal-title"
-            className={MODAL_PANEL_CLASS}
-            initial={{ opacity: 0, scale: 0.96, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 6 }}
-            transition={SPRING_SNAPPY}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-line px-[22px] py-[18px]">
-              <h3 id="add-task-modal-title" className="m-0 text-[17px] font-bold text-ink">
-                新建学习任务
-              </h3>
-              <button
-                type="button"
-                className="tiny-icon-button"
-                onClick={onClose}
-                aria-label="关闭"
-              >
-                <Icon name="x" size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit}>
-              <div className="flex flex-col gap-[15px] px-[22px] py-5">
-                <div className="flex flex-col gap-[6px]">
-                  <label htmlFor="task-title-input" className="text-[12.5px] font-semibold text-ink-soft">
-                    任务目标（具体可执行）
-                  </label>
-                  <input
-                    id="task-title-input"
-                    className="field-input"
-                    required
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="例如：编写 Controller 与 Service 构造器注入示例"
-                  />
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-[6px]">
-                    <label htmlFor="task-day-select" className="text-[12.5px] font-semibold text-ink-soft">
-                      安排日期
-                    </label>
-                    <select
-                      id="task-day-select"
-                      className="field-input"
-                      value={day}
-                      onChange={(e) => setDay(Number(e.target.value))}
-                    >
-                      <option value={1}>周一 · 11/30</option>
-                      <option value={2}>周二 · 12/1</option>
-                      <option value={3}>周三 · 12/2</option>
-                      <option value={4}>周四 · 12/3</option>
-                      <option value={5}>周五 · 12/4（今天）</option>
-                      <option value={6}>周六 · 12/5</option>
-                      <option value={7}>周日 · 12/6</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-[6px]">
-                    <label htmlFor="task-tag-select" className="text-[12.5px] font-semibold text-ink-soft">
-                      任务类型
-                    </label>
-                    <select
-                      id="task-tag-select"
-                      className="field-input"
-                      value={tag}
-                      onChange={(e) => setTag(e.target.value as PlanTask["tag"])}
-                    >
-                      <option value="核心">核心</option>
-                      <option value="练习">练习</option>
-                      <option value="概念">概念</option>
-                      <option value="资料">资料</option>
-                      <option value="复习">复习</option>
-                      <option value="预习">预习</option>
-                      <option value="复盘">复盘</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-[6px]">
-                  <label
-                    htmlFor="task-duration-input"
-                    className="text-[12.5px] font-semibold text-ink-soft"
-                  >
-                    预计时长（10–120 分钟）
-                  </label>
-                  <input
-                    id="task-duration-input"
-                    className="field-input"
-                    type="number"
-                    min={10}
-                    max={120}
-                    step={5}
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-end gap-[9px] border-t border-line bg-surface-subtle px-[22px] py-[14px]">
-                <button type="button" className="button secondary compact" onClick={onClose}>
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  className="button primary compact"
-                  disabled={saving || !title.trim()}
-                >
-                  {saving ? "保存中…" : "加入本周计划"}
-                </button>
-              </div>
-            </form>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
-
 export function SettingsModal({
   open,
   profile,
-  goal,
   onClose,
   onSave,
   onResetDemo,
 }: {
   open: boolean;
   profile: LearnerProfile;
-  goal: LearningGoal;
   onClose: () => void;
   onSave: (payload: {
     profile: Partial<LearnerProfile>;
-    goal: Partial<LearningGoal>;
   }) => Promise<void>;
   onResetDemo: () => Promise<void>;
 }) {
-  const [goalTitle, setGoalTitle] = useState(goal.title);
-  const [weeklyHours, setWeeklyHours] = useState(profile.weeklyHoursTarget);
   const [style, setStyle] = useState<LearnerProfile["explanationStyle"]>(
     profile.explanationStyle,
   );
@@ -502,8 +335,7 @@ export function SettingsModal({
     e.preventDefault();
     setSaving(true);
     await onSave({
-      goal: { title: goalTitle.trim() || goal.title },
-      profile: { weeklyHoursTarget: weeklyHours, explanationStyle: style },
+      profile: { explanationStyle: style },
     });
     setSaving(false);
     onClose();
@@ -535,7 +367,7 @@ export function SettingsModal({
           >
             <div className="flex items-center justify-between border-b border-line px-[22px] py-[18px]">
               <h3 id="settings-modal-title" className="m-0 text-[17px] font-bold text-ink">
-                学习画像、偏好与隐私
+                学习偏好与隐私
               </h3>
               <button
                 type="button"
@@ -552,54 +384,24 @@ export function SettingsModal({
             <form onSubmit={handleSave}>
               <div className="flex flex-col gap-[15px] px-[22px] py-5">
                 <div className="flex flex-col gap-[6px]">
-                  <label htmlFor="goal-title-input" className="text-[12.5px] font-semibold text-ink-soft">
-                    当前阶段目标
+                  <label
+                    htmlFor="explain-style-select"
+                    className="text-[12.5px] font-semibold text-ink-soft"
+                  >
+                    AI 默认讲解风格
                   </label>
-                  <input
-                    id="goal-title-input"
+                  <select
+                    id="explain-style-select"
                     className="field-input"
-                    value={goalTitle}
-                    onChange={(e) => setGoalTitle(e.target.value)}
-                  />
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-[6px]">
-                    <label
-                      htmlFor="weekly-hours-input"
-                      className="text-[12.5px] font-semibold text-ink-soft"
-                    >
-                      每周可用时长（小时）
-                    </label>
-                    <input
-                      id="weekly-hours-input"
-                      className="field-input"
-                      type="number"
-                      min={2}
-                      max={30}
-                      value={weeklyHours}
-                      onChange={(e) => setWeeklyHours(Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-[6px]">
-                    <label
-                      htmlFor="explain-style-select"
-                      className="text-[12.5px] font-semibold text-ink-soft"
-                    >
-                      AI 默认讲解风格
-                    </label>
-                    <select
-                      id="explain-style-select"
-                      className="field-input"
-                      value={style}
-                      onChange={(e) =>
-                        setStyle(e.target.value as LearnerProfile["explanationStyle"])
-                      }
-                    >
-                      <option value="analogy">生活类比优先</option>
-                      <option value="code-first">最小代码优先</option>
-                      <option value="concise">极简结论优先</option>
-                    </select>
-                  </div>
+                    value={style}
+                    onChange={(e) =>
+                      setStyle(e.target.value as LearnerProfile["explanationStyle"])
+                    }
+                  >
+                    <option value="analogy">生活类比优先</option>
+                    <option value="code-first">最小代码优先</option>
+                    <option value="concise">极简结论优先</option>
+                  </select>
                 </div>
                 <div className="flex flex-col gap-3 rounded-[12px] border border-line bg-surface-subtle px-[14px] py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>

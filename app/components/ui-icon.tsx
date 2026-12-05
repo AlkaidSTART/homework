@@ -35,6 +35,7 @@ import {
   Menu,
   MessageCircleMore,
   Mic,
+  Moon,
   PanelRightClose,
   PanelRightOpen,
   Paperclip,
@@ -48,6 +49,7 @@ import {
   Settings,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Target,
   Timer,
   Trash2,
@@ -118,7 +120,9 @@ export type IconName =
   | "pencil"
   | "sliders"
   | "zap"
-  | "user";
+  | "user"
+  | "sun"
+  | "moon";
 
 const ICON_MAP: Record<IconName, LucideIcon> = {
   home: House,
@@ -179,6 +183,8 @@ const ICON_MAP: Record<IconName, LucideIcon> = {
   sliders: SlidersHorizontal,
   zap: Zap,
   user: User,
+  sun: Sun,
+  moon: Moon,
 };
 
 type IconProps = {
