@@ -65,7 +65,7 @@ export async function toggleTodayTaskInIDB(
     return { ok: true as const };
   });
 
-  if ("error" in result) {
+  if ("error" in result && result.error) {
     return { ok: false, error: result.error };
   }
   return { ok: true, db, report: computeReportData(db) };
@@ -246,7 +246,7 @@ export async function deleteMaterialInIDB(
     return { ok: true as const };
   });
 
-  if ("error" in result) {
+  if ("error" in result && result.error) {
     return { ok: false, error: result.error };
   }
   return { ok: true, db };

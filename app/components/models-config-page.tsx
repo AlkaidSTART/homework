@@ -369,9 +369,11 @@ export function ModelsConfigPage({
         showToast(res.error);
         return;
       }
-      const nextId = isEdit
+      const nextId: string | null = isEdit
         ? form.id
-        : ("createdId" in res ? res.createdId : res.store.models[0]?.id ?? null);
+        : "createdId" in res && typeof res.createdId === "string"
+          ? res.createdId
+          : (res.store.models[0]?.id ?? null);
       applyStorePayload(res.store, nextId);
       setDraftTestResult(null);
       setDrawerOpen(false);
