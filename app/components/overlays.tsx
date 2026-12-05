@@ -24,6 +24,18 @@ const NAV_COMMANDS: { id: ViewId; label: string; icon: IconName; hint: string }[
   { id: "report", label: "第 49 周学习报告", icon: "chart", hint: "页面" },
 ];
 
+const MODAL_BACKDROP_CLASS =
+  "fixed inset-0 z-[60] grid place-items-center bg-[rgba(15,26,19,0.42)] p-6 backdrop-blur-[8px]";
+
+const MODAL_PANEL_CLASS =
+  "w-full max-w-[520px] overflow-hidden rounded-[22px] border border-white/40 bg-paper shadow-[0_32px_72px_-16px_rgba(15,26,19,0.36)]";
+
+const FIELD_INPUT_CLASS =
+  "rounded-[10px] border border-[#d7ded3] bg-white px-3 py-[10px] text-[13.5px] text-ink";
+
+const COMMAND_ITEM_CLASS =
+  "flex w-full items-center gap-[10px] rounded-[11px] border-0 bg-transparent px-3 py-[10px] text-left text-[13.5px] text-ink-soft transition-colors duration-[120ms] hover:bg-[#eef4e8] hover:text-forest";
+
 export function CommandPalette({
   open,
   onClose,
@@ -69,40 +81,48 @@ export function CommandPalette({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="modal-backdrop"
+          className={MODAL_BACKDROP_CLASS}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
         >
           <motion.div
-            className="modal-panel command-panel"
+            className={`${MODAL_PANEL_CLASS} max-w-[580px]`}
             initial={{ opacity: 0, scale: 0.95, y: -12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -8 }}
             transition={SPRING_SNAPPY}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="command-input-row">
+            <div className="flex items-center gap-[10px] border-b border-[var(--line)] px-[18px] py-[15px] text-muted">
               <Icon name="search" size={18} />
               <input
                 autoFocus
+                className="flex-1 border-0 bg-transparent text-[15px] text-ink outline-none"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜索页面、知识点、资料，或直接向 AI 提问…"
                 aria-label="全局搜索"
               />
-              <button type="button" className="tiny-icon-button" onClick={onClose} aria-label="关闭搜索">
+              <button
+                type="button"
+                className="tiny-icon-button"
+                onClick={onClose}
+                aria-label="关闭搜索"
+              >
                 <Icon name="x" size={15} />
               </button>
             </div>
-            <div className="command-list">
+            <div className="max-h-[360px] overflow-y-auto p-[10px]">
               {q && (
                 <>
-                  <div className="command-section-label">问伴学助手</div>
+                  <div className="px-[10px] py-[6px] text-[10.5px] font-bold tracking-[0.12em] text-muted-light uppercase">
+                    问伴学助手
+                  </div>
                   <button
                     type="button"
-                    className="command-item"
+                    className={COMMAND_ITEM_CLASS}
                     onClick={() => {
                       onAskAgent(query);
                       setQuery("");
@@ -111,19 +131,21 @@ export function CommandPalette({
                   >
                     <Icon name="sparkles" size={16} />
                     <span>向 AI 提问：「{query}」</span>
-                    <small>回车发送</small>
+                    <small className="ml-auto text-[11.5px] text-muted-light">回车发送</small>
                   </button>
                 </>
               )}
 
               {matchedNav.length > 0 && (
                 <>
-                  <div className="command-section-label">工作台视图</div>
+                  <div className="px-[10px] py-[6px] text-[10.5px] font-bold tracking-[0.12em] text-muted-light uppercase">
+                    工作台视图
+                  </div>
                   {matchedNav.map((item) => (
                     <button
                       key={item.id}
                       type="button"
-                      className="command-item"
+                      className={COMMAND_ITEM_CLASS}
                       onClick={() => {
                         onNavigate(item.id);
                         onClose();
@@ -131,7 +153,7 @@ export function CommandPalette({
                     >
                       <Icon name={item.icon} size={16} />
                       <span>{item.label}</span>
-                      <small>{item.hint}</small>
+                      <small className="ml-auto text-[11.5px] text-muted-light">{item.hint}</small>
                     </button>
                   ))}
                 </>
@@ -139,12 +161,14 @@ export function CommandPalette({
 
               {matchedKnowledge.length > 0 && (
                 <>
-                  <div className="command-section-label">知识点掌握</div>
+                  <div className="px-[10px] py-[6px] text-[10.5px] font-bold tracking-[0.12em] text-muted-light uppercase">
+                    知识点掌握
+                  </div>
                   {matchedKnowledge.map((kp) => (
                     <button
                       key={kp.id}
                       type="button"
-                      className="command-item"
+                      className={COMMAND_ITEM_CLASS}
                       onClick={() => {
                         onNavigate("diagnosis");
                         onClose();
@@ -152,7 +176,7 @@ export function CommandPalette({
                     >
                       <Icon name="target" size={16} />
                       <span>{kp.name}</span>
-                      <small>
+                      <small className="ml-auto text-[11.5px] text-muted-light">
                         {kp.status} · {kp.score > 0 ? `${kp.score}%` : "待评估"}
                       </small>
                     </button>
@@ -162,12 +186,14 @@ export function CommandPalette({
 
               {matchedMaterials.length > 0 && (
                 <>
-                  <div className="command-section-label">个人资料库</div>
+                  <div className="px-[10px] py-[6px] text-[10.5px] font-bold tracking-[0.12em] text-muted-light uppercase">
+                    个人资料库
+                  </div>
                   {matchedMaterials.map((mat) => (
                     <button
                       key={mat.id}
                       type="button"
-                      className="command-item"
+                      className={COMMAND_ITEM_CLASS}
                       onClick={() => {
                         onNavigate("library");
                         onClose();
@@ -175,7 +201,7 @@ export function CommandPalette({
                     >
                       <Icon name="file" size={16} />
                       <span>{mat.name}</span>
-                      <small>{mat.format}</small>
+                      <small className="ml-auto text-[11.5px] text-muted-light">{mat.format}</small>
                     </button>
                   ))}
                 </>
@@ -207,35 +233,37 @@ export function NotificationPopover({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="notification-popover"
+          className="absolute top-12 right-[150px] z-[45] w-[340px] overflow-hidden rounded-[18px] border border-[var(--line-strong)] bg-paper shadow-[0_24px_52px_-12px_rgba(15,26,19,0.22)]"
           initial={{ opacity: 0, y: -8, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.96 }}
           transition={SPRING_SNAPPY}
         >
-          <div className="popover-head">
-            <strong>学习动态与提醒</strong>
+          <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-[14px]">
+            <strong className="text-[14px]">学习动态与提醒</strong>
             <button type="button" className="text-button" onClick={onMarkAllRead}>
               全部已读
             </button>
           </div>
-          <div className="popover-list">
+          <div className="max-h-[320px] overflow-y-auto p-2">
             {notifications.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={`popover-item ${!item.read ? "unread" : ""}`}
+                className={`flex w-full flex-col gap-1 rounded-[12px] border-0 px-3 py-[11px] text-left transition-colors duration-[140ms] hover:bg-[#f3f6ef] ${
+                  !item.read ? "bg-[#f5faee]" : "bg-transparent"
+                }`}
                 onClick={() => {
                   onMarkRead(item.id);
                   onNavigate(item.targetView);
                   onClose();
                 }}
               >
-                <div className="popover-item-head">
-                  <strong>{item.title}</strong>
-                  <span>{item.timeLabel}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-[13px] text-ink">{item.title}</strong>
+                  <span className="text-[11px] text-muted-light">{item.timeLabel}</span>
                 </div>
-                <p>{item.body}</p>
+                <p className="m-0 text-[12px] leading-[1.5] text-muted">{item.body}</p>
               </button>
             ))}
           </div>
@@ -281,43 +309,54 @@ export function AddTaskModal({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="modal-backdrop"
+          className={MODAL_BACKDROP_CLASS}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
         >
           <motion.div
-            className="modal-panel"
+            className={MODAL_PANEL_CLASS}
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={SPRING_SNAPPY}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
-              <h3>新建学习任务</h3>
-              <button type="button" className="tiny-icon-button" onClick={onClose} aria-label="关闭">
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-[22px] py-[18px]">
+              <h3 className="m-0 text-[17px] font-bold">新建学习任务</h3>
+              <button
+                type="button"
+                className="tiny-icon-button"
+                onClick={onClose}
+                aria-label="关闭"
+              >
                 <Icon name="x" size={16} />
               </button>
             </div>
             <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                <div className="field-group">
-                  <label htmlFor="task-title-input">任务目标（具体可执行）</label>
+              <div className="flex flex-col gap-[15px] px-[22px] py-5">
+                <div className="flex flex-col gap-[6px]">
+                  <label htmlFor="task-title-input" className="text-[12px] font-[650] text-ink-soft">
+                    任务目标（具体可执行）
+                  </label>
                   <input
                     id="task-title-input"
+                    className={FIELD_INPUT_CLASS}
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="例如：编写 Controller 与 Service 构造器注入示例"
                   />
                 </div>
-                <div className="field-row">
-                  <div className="field-group">
-                    <label htmlFor="task-day-select">安排日期</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-[6px]">
+                    <label htmlFor="task-day-select" className="text-[12px] font-[650] text-ink-soft">
+                      安排日期
+                    </label>
                     <select
                       id="task-day-select"
+                      className={FIELD_INPUT_CLASS}
                       value={day}
                       onChange={(e) => setDay(Number(e.target.value))}
                     >
@@ -330,10 +369,13 @@ export function AddTaskModal({
                       <option value={7}>周日 · 12/6</option>
                     </select>
                   </div>
-                  <div className="field-group">
-                    <label htmlFor="task-tag-select">任务类型</label>
+                  <div className="flex flex-col gap-[6px]">
+                    <label htmlFor="task-tag-select" className="text-[12px] font-[650] text-ink-soft">
+                      任务类型
+                    </label>
                     <select
                       id="task-tag-select"
+                      className={FIELD_INPUT_CLASS}
                       value={tag}
                       onChange={(e) => setTag(e.target.value as PlanTask["tag"])}
                     >
@@ -347,10 +389,16 @@ export function AddTaskModal({
                     </select>
                   </div>
                 </div>
-                <div className="field-group">
-                  <label htmlFor="task-duration-input">预计时长（10–120 分钟）</label>
+                <div className="flex flex-col gap-[6px]">
+                  <label
+                    htmlFor="task-duration-input"
+                    className="text-[12px] font-[650] text-ink-soft"
+                  >
+                    预计时长（10–120 分钟）
+                  </label>
                   <input
                     id="task-duration-input"
+                    className={FIELD_INPUT_CLASS}
                     type="number"
                     min={10}
                     max={120}
@@ -360,11 +408,15 @@ export function AddTaskModal({
                   />
                 </div>
               </div>
-              <div className="modal-footer">
+              <div className="flex items-center justify-end gap-[9px] border-t border-[var(--line)] bg-[#f8f9f5] px-[22px] py-[14px]">
                 <button type="button" className="button secondary compact" onClick={onClose}>
                   取消
                 </button>
-                <button type="submit" className="button primary compact" disabled={saving || !title.trim()}>
+                <button
+                  type="submit"
+                  className="button primary compact"
+                  disabled={saving || !title.trim()}
+                >
                   {saving ? "保存中…" : "加入本周计划"}
                 </button>
               </div>
@@ -416,41 +468,55 @@ export function SettingsModal({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="modal-backdrop"
+          className={MODAL_BACKDROP_CLASS}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
         >
           <motion.div
-            className="modal-panel"
+            className={MODAL_PANEL_CLASS}
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={SPRING_SNAPPY}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-header">
-              <h3>学习画像、偏好与隐私</h3>
-              <button type="button" className="tiny-icon-button" onClick={onClose} aria-label="关闭">
+            <div className="flex items-center justify-between border-b border-[var(--line)] px-[22px] py-[18px]">
+              <h3 className="m-0 text-[17px] font-bold">学习画像、偏好与隐私</h3>
+              <button
+                type="button"
+                className="tiny-icon-button"
+                onClick={onClose}
+                aria-label="关闭"
+              >
                 <Icon name="x" size={16} />
               </button>
             </div>
             <form onSubmit={handleSave}>
-              <div className="modal-body">
-                <div className="field-group">
-                  <label htmlFor="goal-title-input">当前阶段目标</label>
+              <div className="flex flex-col gap-[15px] px-[22px] py-5">
+                <div className="flex flex-col gap-[6px]">
+                  <label htmlFor="goal-title-input" className="text-[12px] font-[650] text-ink-soft">
+                    当前阶段目标
+                  </label>
                   <input
                     id="goal-title-input"
+                    className={FIELD_INPUT_CLASS}
                     value={goalTitle}
                     onChange={(e) => setGoalTitle(e.target.value)}
                   />
                 </div>
-                <div className="field-row">
-                  <div className="field-group">
-                    <label htmlFor="weekly-hours-input">每周可用时长（小时）</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-[6px]">
+                    <label
+                      htmlFor="weekly-hours-input"
+                      className="text-[12px] font-[650] text-ink-soft"
+                    >
+                      每周可用时长（小时）
+                    </label>
                     <input
                       id="weekly-hours-input"
+                      className={FIELD_INPUT_CLASS}
                       type="number"
                       min={2}
                       max={30}
@@ -458,10 +524,16 @@ export function SettingsModal({
                       onChange={(e) => setWeeklyHours(Number(e.target.value))}
                     />
                   </div>
-                  <div className="field-group">
-                    <label htmlFor="explain-style-select">AI 默认讲解风格</label>
+                  <div className="flex flex-col gap-[6px]">
+                    <label
+                      htmlFor="explain-style-select"
+                      className="text-[12px] font-[650] text-ink-soft"
+                    >
+                      AI 默认讲解风格
+                    </label>
                     <select
                       id="explain-style-select"
+                      className={FIELD_INPUT_CLASS}
                       value={style}
                       onChange={(e) =>
                         setStyle(e.target.value as LearnerProfile["explanationStyle"])
@@ -473,29 +545,17 @@ export function SettingsModal({
                     </select>
                   </div>
                 </div>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 10,
-                    padding: "12px 14px",
-                    borderRadius: 12,
-                    border: "1px solid var(--line)",
-                    background: "#f6f8f3",
-                  }}
-                >
+                <div className="flex items-center justify-between gap-[10px] rounded-[12px] border border-[var(--line)] bg-[#f6f8f3] px-[14px] py-3">
                   <div>
-                    <strong style={{ display: "block", fontSize: 13 }}>个人数据导出与重置</strong>
-                    <span style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                    <strong className="block text-[13px]">个人数据导出与重置</strong>
+                    <span className="text-[11.5px] text-muted">
                       你的资料与学习记录仅保存在本地工作台，可随时导出 JSON 或重置。
                     </span>
                   </div>
-                  <div style={{ display: "flex", gap: 6 }}>
+                  <div className="flex gap-[6px]">
                     <a
                       href="/api/export"
-                      className="button secondary compact"
-                      style={{ textDecoration: "none" }}
+                      className="button secondary compact no-underline"
                     >
                       <Icon name="download" size={14} /> 导出
                     </a>
@@ -512,7 +572,7 @@ export function SettingsModal({
                   </div>
                 </div>
               </div>
-              <div className="modal-footer">
+              <div className="flex items-center justify-end gap-[9px] border-t border-[var(--line)] bg-[#f8f9f5] px-[22px] py-[14px]">
                 <button type="button" className="button secondary compact" onClick={onClose}>
                   取消
                 </button>

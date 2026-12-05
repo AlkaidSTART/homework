@@ -23,14 +23,14 @@ type NavItem = {
   icon: IconName;
 };
 
-const PAGE_META: Record<ViewId, { label: string; eyebrow: string }> = {
-  today: { label: "今日学习", eyebrow: "TODAY" },
-  plan: { label: "学习计划", eyebrow: "PLAN" },
-  diagnosis: { label: "学习诊断", eyebrow: "DIAGNOSIS" },
-  tutor: { label: "AI 辅导", eyebrow: "TUTOR" },
-  library: { label: "资料库", eyebrow: "LIBRARY" },
-  assessment: { label: "模拟测评", eyebrow: "ASSESSMENT" },
-  report: { label: "学习报告", eyebrow: "REPORT" },
+const PAGE_META: Record<ViewId, { label: string; group: string }> = {
+  today: { label: "今日学习", group: "学习闭环" },
+  plan: { label: "学习计划", group: "学习闭环" },
+  diagnosis: { label: "学习诊断", group: "学习闭环" },
+  tutor: { label: "AI 辅导", group: "学习闭环" },
+  library: { label: "资料库", group: "知识工具" },
+  assessment: { label: "模拟测评", group: "知识工具" },
+  report: { label: "学习报告", group: "知识工具" },
 };
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -52,6 +52,12 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
 ];
+
+const SHELL_CLASS =
+  "relative grid h-dvh w-full overflow-hidden bg-[radial-gradient(circle_at_30%_0%,rgba(199,238,122,0.12),transparent_40%),var(--canvas)] transition-[grid-template-columns] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
+
+const SIDEBAR_CLASS =
+  "relative z-[5] flex h-dvh flex-col overflow-hidden border-r border-[var(--line)] bg-[#fbfcf9] px-3.5 pt-5 pb-3.5 text-ink";
 
 export default function StudyWorkspace() {
   const currentView = useUIStore((s) => s.currentView);
@@ -128,41 +134,42 @@ export default function StudyWorkspace() {
 
   if (loading && !db) {
     return (
-      <div className={`study-app ${agentPanelOpen ? "" : "is-agent-collapsed"}`} aria-busy="true">
-        <aside className="sidebar">
+      <div
+        className={`${SHELL_CLASS} ${agentPanelOpen ? "grid-cols-[224px_minmax(0,1fr)_368px]" : "grid-cols-[224px_minmax(0,1fr)_0px]"}`}
+        aria-busy="true"
+      >
+        <aside className={SIDEBAR_CLASS}>
           <Brand />
         </aside>
-        <main className="main-column">
-          <header className="topbar">
-            <div className="topbar-left">
-              <div className="breadcrumb">
-                <span>学习空间</span>
+        <main className="relative z-[2] flex h-dvh min-w-0 flex-col">
+          <header className="relative z-20 flex h-14 flex-[0_0_56px] items-center justify-between border-b border-[var(--line)] bg-[rgba(251,252,249,0.85)] px-7 backdrop-blur-[14px]">
+            <div className="flex items-center gap-2 text-[12.5px] text-muted-light">
+              <span>学习空间</span>
+              <span className="opacity-55">
                 <Icon name="chevronRight" size={13} />
-                <strong>加载中…</strong>
-              </div>
+              </span>
+              <strong className="font-[650] text-ink">加载中…</strong>
             </div>
           </header>
-          <div className="page-scroll">
-            <div className="page-content" style={{ gap: 18 }}>
-              <div className="skeleton-shimmer" style={{ height: 48, borderRadius: 14, width: "42%" }} />
-              <div className="skeleton-shimmer" style={{ height: 220, borderRadius: 24 }} />
-              <div className="skeleton-shimmer" style={{ height: 180, borderRadius: 20 }} />
+          <div className="page-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth">
+            <div className="page-content flex flex-col gap-4">
+              <div className="skeleton-shimmer h-10 w-[38%] rounded-[12px]" />
+              <div className="skeleton-shimmer h-[180px] rounded-[20px]" />
+              <div className="skeleton-shimmer h-[220px] rounded-[18px]" />
             </div>
           </div>
         </main>
-        <aside className="agent-column" />
+        <aside className="relative z-[15] h-dvh min-w-0 overflow-hidden border-l border-[var(--line)] bg-[#f2f4ee] p-2.5" />
       </div>
     );
   }
 
   if (error || !db) {
     return (
-      <div className="study-app" style={{ placeItems: "center", padding: 32 }}>
-        <div className="card" style={{ maxWidth: 420, padding: 28, textAlign: "center" }}>
-          <h2 style={{ marginBottom: 8 }}>无法连接学习工作台</h2>
-          <p style={{ color: "var(--muted)", marginBottom: 18 }}>
-            {error ?? "数据初始化失败，请重试。"}
-          </p>
+      <div className={`${SHELL_CLASS} grid-cols-1 place-items-center p-8`}>
+        <div className="card relative z-10 max-w-[420px] p-7 text-center">
+          <h2 className="mb-2 text-lg font-bold text-ink">无法连接学习工作台</h2>
+          <p className="mb-[18px] text-muted">{error ?? "数据初始化失败，请重试。"}</p>
           <button
             type="button"
             className="button primary compact"
@@ -181,130 +188,177 @@ export default function StudyWorkspace() {
   ).length;
 
   return (
-    <div className={`study-app ${agentPanelOpen ? "" : "is-agent-collapsed"}`}>
-      <aside className="sidebar">
+    <div
+      className={`${SHELL_CLASS} ${agentPanelOpen ? "grid-cols-[224px_minmax(0,1fr)_368px]" : "grid-cols-[224px_minmax(0,1fr)_0px]"}`}
+    >
+      <aside className={SIDEBAR_CLASS}>
         <Brand />
-        <nav className="side-nav" aria-label="主导航">
+        <nav className="relative z-[1] mt-6 flex flex-col gap-5" aria-label="主导航">
           {NAV_GROUPS.map((group) => (
-            <div className="nav-group" key={group.label}>
-              <p>{group.label}</p>
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  className={currentView === item.id ? "active" : ""}
-                  type="button"
-                  title={item.label}
-                  aria-label={item.label}
-                  aria-current={currentView === item.id ? "page" : undefined}
-                  onClick={() => navigate(item.id)}
-                >
-                  <Icon name={item.icon} size={19} />
-                  <span>{item.label}</span>
-                  {item.id === "assessment" && pendingAssessments > 0 && (
-                    <em>{pendingAssessments}</em>
-                  )}
-                </button>
-              ))}
+            <div className="flex flex-col gap-[2px]" key={group.label}>
+              <p className="m-0 mb-1.5 ml-2.5 text-[11px] font-semibold text-muted-light">
+                {group.label}
+              </p>
+              {group.items.map((item) => {
+                const isActive = currentView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    className={`relative flex min-h-[38px] w-full items-center gap-[10px] rounded-[11px] border-0 bg-transparent px-2.5 text-left transition-colors duration-[160ms] ${
+                      isActive
+                        ? "font-semibold text-forest"
+                        : "text-muted hover:bg-[#f0f3ec] hover:text-ink"
+                    }`}
+                    type="button"
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => navigate(item.id)}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="nav-active-pill"
+                        className="absolute inset-0 z-0 rounded-[11px] border border-[#cfe3d4] bg-[#e9f4ec] shadow-[0_2px_8px_-2px_rgba(24,48,34,0.08)]"
+                        transition={SPRING_SNAPPY}
+                      />
+                    )}
+                    <span className="relative z-[1] flex w-full items-center gap-[10px]">
+                      <span className={isActive ? "text-emerald" : "text-muted-light"}>
+                        <Icon name={item.icon} size={18} />
+                      </span>
+                      <span className="flex-1 text-[13.5px]">{item.label}</span>
+                      {item.id === "assessment" && pendingAssessments > 0 && (
+                        <em
+                          className={`grid h-[19px] min-w-[19px] place-items-center rounded-[6px] px-[5px] text-[10.5px] font-bold not-italic ${
+                            isActive
+                              ? "bg-forest text-lime"
+                              : "bg-[#fcf0e1] text-[#a35e1a]"
+                          }`}
+                        >
+                          {pendingAssessments}
+                        </em>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           ))}
         </nav>
 
-        <div className="sidebar-goal">
-          <div className="sidebar-goal-head">
-            <span className="goal-orb">
-              <Icon name="target" size={17} />
+        <div className="relative z-[1] mt-auto rounded-[16px] border border-[#dde5d8] bg-[linear-gradient(160deg,#f4f8f1,#eef4ea)] p-3.5">
+          <div className="flex items-center gap-2 text-[11.5px] font-medium text-ink-soft">
+            <span className="grid h-6 w-6 place-items-center rounded-[7px] bg-[#dff0e3] text-emerald">
+              <Icon name="target" size={14} />
             </span>
             <span>本周目标</span>
-            <strong>{db.goal.weeklyProgress}%</strong>
+            <strong className="ml-auto font-serif text-[18px] leading-none font-normal text-forest tabular-nums">
+              {db.goal.weeklyProgress}%
+            </strong>
           </div>
-          <p>{db.goal.title}</p>
-          <div className="goal-progress">
-            <i style={{ width: `${db.goal.weeklyProgress}%` }} />
+          <p className="my-2 text-[12px] leading-[1.5] font-medium text-ink">
+            {db.goal.title}
+          </p>
+          <div className="h-[5px] overflow-hidden rounded-full bg-[#dce6d8]">
+            <i
+              className="block h-full rounded-[inherit] bg-[linear-gradient(90deg,#2c7a4b,#5ba56c)] transition-[width] duration-300"
+              style={{ width: `${db.goal.weeklyProgress}%` }}
+            />
           </div>
-          <button type="button" onClick={() => navigate("plan")}>
-            查看计划 <Icon name="arrowRight" size={15} />
+          <button
+            type="button"
+            className="mt-2.5 flex items-center gap-1 border-0 bg-transparent p-0 text-[11.5px] font-semibold text-emerald transition-colors duration-150 hover:text-forest"
+            onClick={() => navigate("plan")}
+          >
+            查看计划 <Icon name="arrowRight" size={13} />
           </button>
         </div>
 
-        <div className="sidebar-bottom">
+        <div className="relative z-[1] mt-3 flex items-center gap-2 border-t border-[var(--line)] pt-3">
           <button
             type="button"
-            className="settings-button"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] border-0 bg-transparent px-1.5 py-1 text-left transition-colors duration-150 hover:bg-[#f0f3ec]"
+            onClick={() => navigate("report")}
+            aria-label="打开个人学习报告"
+          >
+            <span className="grid h-8 w-8 flex-none place-items-center rounded-[10px] bg-[linear-gradient(145deg,#f3e5cd,#dfc9a5)] font-serif text-[14px] font-bold text-[#3f311f] shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]">
+              {db.profile.avatarChar}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <strong className="truncate text-[12.5px] font-semibold text-ink">
+                {db.profile.name}
+              </strong>
+              <small className="truncate text-[11px] text-muted-light">
+                {db.profile.levelLabel}
+              </small>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="grid h-8 w-8 flex-none place-items-center rounded-[9px] border border-transparent bg-transparent text-muted transition-colors duration-150 hover:border-[var(--line)] hover:bg-white hover:text-ink"
             aria-label="设置与隐私"
             title="设置与隐私"
             onClick={() => setSettingsOpen(true)}
           >
-            <Icon name="settings" size={19} />
-            <span>设置与隐私</span>
-          </button>
-          <button
-            type="button"
-            className="profile-chip"
-            onClick={() => navigate("report")}
-            aria-label="打开个人学习报告"
-          >
-            <span className="avatar">{db.profile.avatarChar}</span>
-            <span className="profile-copy">
-              <strong>{db.profile.name}</strong>
-              <small>{db.profile.levelLabel}</small>
-            </span>
-            <Icon name="chevronRight" size={16} />
+            <Icon name="settings" size={17} />
           </button>
         </div>
       </aside>
 
-      <main className="main-column">
-        <header className="topbar">
-          <div className="topbar-left">
-            <div className="breadcrumb">
-              <span>学习空间</span>
+      <main className="relative z-[2] flex h-dvh min-w-0 flex-col">
+        <header className="relative z-20 flex h-14 flex-[0_0_56px] items-center justify-between border-b border-[var(--line)] bg-[rgba(251,252,249,0.84)] px-7 backdrop-blur-[16px]">
+          <div className="flex items-center gap-2 text-[12.5px] text-muted-light">
+            <span>{PAGE_META[currentView].group}</span>
+            <span className="opacity-50">
               <Icon name="chevronRight" size={13} />
-              <strong>{PAGE_META[currentView].label}</strong>
-            </div>
+            </span>
+            <strong className="font-semibold text-ink">{PAGE_META[currentView].label}</strong>
           </div>
-          <div className="topbar-actions">
-            <div className="streak-pill">
-              <Icon name="flame" size={16} /> 连续学习 <strong>{db.profile.streakDays}</strong> 天
-            </div>
+
+          <div className="relative flex items-center gap-2">
             <button
-              className="icon-button search-button"
+              className="relative flex h-[34px] w-[196px] items-center justify-start gap-2 rounded-[10px] border border-[var(--line)] bg-white px-2.5 text-[12px] text-muted shadow-xs transition-colors duration-150 hover:border-[var(--line-strong)] hover:text-ink"
               type="button"
               aria-label="全局搜索"
               onClick={() => setCommandPaletteOpen(true)}
             >
-              <Icon name="search" size={19} />
-              <span>搜索</span>
-              <kbd>⌘ K</kbd>
+              <Icon name="search" size={15} />
+              <span className="flex-1 text-left">搜索知识点或资料…</span>
+              <kbd className="rounded-[5px] border border-[#e2e7de] bg-[#f6f8f4] px-[5px] py-[1px] font-mono text-[10px] text-muted-light">
+                ⌘K
+              </kbd>
             </button>
+
             <button
-              className="icon-button notification-button"
+              className="relative grid h-[34px] w-[34px] place-items-center rounded-[10px] border border-transparent bg-transparent text-muted transition-colors duration-150 hover:border-[var(--line)] hover:bg-white hover:text-ink"
               type="button"
               aria-label={unreadCount > 0 ? `通知，有 ${unreadCount} 条未读` : "通知"}
               onClick={toggleNotifications}
             >
-              <Icon name="bell" size={19} />
-              {unreadCount > 0 && <i />}
+              <Icon name="bell" size={18} />
+              {unreadCount > 0 && (
+                <i className="absolute top-[6px] right-[6px] h-[7px] w-[7px] rounded-full border-[1.5px] border-[#fbfcf9] bg-orange" />
+              )}
             </button>
+
             <button
-              className="avatar top-avatar"
-              type="button"
-              aria-label={`${db.profile.name}的设置与资料`}
-              onClick={() => setSettingsOpen(true)}
-            >
-              {db.profile.avatarChar}
-            </button>
-            <button
-              className={`agent-toggle-button ${agentPanelOpen ? "is-active" : ""}`}
+              className={`relative inline-flex h-[34px] items-center gap-[6px] rounded-[10px] border px-3 text-[12.5px] font-semibold transition-all duration-[160ms] ${
+                agentPanelOpen
+                  ? "border-[#c7dfc9] bg-[#ebf5ee] text-forest hover:bg-[#e1f0e5] [&>svg:first-child]:text-emerald"
+                  : "border-transparent bg-forest text-[#f4f8f0] shadow-[0_6px_14px_-4px_rgba(24,48,34,0.26)] hover:bg-forest-2 [&>svg:first-child]:text-lime"
+              }`}
               type="button"
               aria-expanded={agentPanelOpen}
               aria-label={agentPanelOpen ? "收起伴学助手" : "展开伴学助手"}
               title={agentPanelOpen ? "收起伴学助手 (⌘J)" : "展开伴学助手 (⌘J)"}
               onClick={toggleAgentPanel}
             >
-              <Icon name="sparkles" size={15} />
+              <Icon name="sparkles" size={14} />
               <span>伴学助手</span>
-              {isStreaming && !agentPanelOpen && <i className="agent-toggle-pulse" />}
-              <Icon name={agentPanelOpen ? "panelRightClose" : "panelRightOpen"} size={15} />
+              {isStreaming && !agentPanelOpen && (
+                <i className="h-[6px] w-[6px] animate-[typing_1.2s_infinite_ease-in-out] rounded-full bg-lime" />
+              )}
+              <Icon name={agentPanelOpen ? "panelRightClose" : "panelRightOpen"} size={14} />
             </button>
 
             <NotificationPopover
@@ -318,7 +372,7 @@ export default function StudyWorkspace() {
           </div>
         </header>
 
-        <div className="page-scroll">
+        <div className="page-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth">
           <AnimatePresence mode="wait">
             <motion.div
               key={currentView}
@@ -423,7 +477,7 @@ export default function StudyWorkspace() {
       <AnimatePresence>
         {toast && (
           <motion.div
-            className="toast is-visible"
+            className="fixed bottom-6 left-1/2 z-[80] inline-flex -translate-x-1/2 items-center gap-2 rounded-full border border-[rgba(199,238,122,0.28)] bg-[rgba(24,48,34,0.95)] px-[18px] py-[10px] text-[13px] font-medium text-[#f4f8f0] shadow-[0_16px_36px_rgba(15,26,19,0.28)] backdrop-blur-[12px] [&_svg]:text-lime"
             role="status"
             aria-live="polite"
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
@@ -431,7 +485,7 @@ export default function StudyWorkspace() {
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={SPRING_SNAPPY}
           >
-            <Icon name="checkCircle" size={18} />
+            <Icon name="checkCircle" size={17} />
             <span>{toast}</span>
           </motion.div>
         )}
@@ -442,14 +496,19 @@ export default function StudyWorkspace() {
 
 function Brand() {
   return (
-    <div className="brand">
-      <span className="brand-mark" aria-hidden="true">
-        <i />
-        <i />
-        <i />
+    <div className="relative z-[1] flex min-h-[36px] items-center gap-2.5 px-2">
+      <span
+        className="relative inline-block h-[28px] w-[28px] flex-[0_0_28px] -rotate-3 rounded-[9px] bg-[linear-gradient(135deg,#1d3a29,var(--forest))] shadow-[0_6px_14px_rgba(24,48,34,0.18)]"
+        aria-hidden="true"
+      >
+        <i className="absolute top-[6px] left-[7px] block h-[11px] w-[5px] rotate-[36deg] rounded-full bg-lime" />
+        <i className="absolute top-[6px] left-[14px] block h-[8px] w-[5px] -rotate-[38deg] rounded-full bg-lime" />
+        <i className="absolute right-[5px] bottom-[5px] block h-[5px] w-[5px] rounded-full bg-lime" />
       </span>
-      <span className="brand-word">智学伴</span>
-      <span className="brand-beta">BETA</span>
+      <span className="text-[17px] font-bold tracking-[0.04em] text-forest">智学伴</span>
+      <span className="rounded-[5px] border border-[#cfe3d4] bg-[#ebf5ee] px-[5px] py-[1px] text-[9px] leading-[1.3] font-bold tracking-[0.1em] text-emerald">
+        AI
+      </span>
     </div>
   );
 }
