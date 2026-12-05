@@ -18,6 +18,7 @@ import { Icon } from "./ui-icon";
 
 const QUICK_PROMPTS: Record<ViewId, string[]> = {
   today: ["再举一个例子", "出 3 道练习题", "总结今日核心要点"],
+  plan: ["帮我优化当前学习计划节奏", "把第 1 阶段拆解成每日微任务", "分析上传文档的核心难点"],
   diagnosis: ["解释依赖注入薄弱的证据", "给我 1 道快速验证题", "给出薄弱点补救建议"],
   tutor: ["再举个生活类比", "只给思路不给答案", "检查我是否理解"],
   library: ["总结已上传资料的核心考点", "基于资料出 2 道题", "提取关键原文引用"],
@@ -28,6 +29,7 @@ const QUICK_PROMPTS: Record<ViewId, string[]> = {
 
 const VIEW_CONTEXT_TITLE: Record<ViewId, { title: string; step: string }> = {
   today: { title: "Spring Boot · 依赖注入", step: "03 / 06" },
+  plan: { title: "学习计划 · AI 文档规划", step: "PLAN" },
   diagnosis: { title: "掌握图谱 · 证据链", step: "MAP" },
   tutor: { title: "构造器注入 · 分步辅导", step: "LESSON" },
   library: { title: "知识库 · 原文引用索引", step: "RAG" },

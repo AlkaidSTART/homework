@@ -1,5 +1,6 @@
 export type ViewId =
   | "today"
+  | "plan"
   | "diagnosis"
   | "tutor"
   | "library"
@@ -128,12 +129,64 @@ export interface DiagnosisCheckState {
   correct: boolean;
 }
 
+export interface StudyPlanDocument {
+  id: string;
+  name: string;
+  format: string;
+  size: string;
+  charCount: number;
+  summary: string;
+  keyTopics: string[];
+  difficulty: "基础" | "进阶" | "综合";
+  uploadedAt: string;
+  materialId?: string;
+}
+
+export interface StudyPlanTask {
+  id: string;
+  title: string;
+  type: "概念" | "实战" | "测评" | "复盘";
+  durationMinutes: number;
+  deliverable: string;
+  completed: boolean;
+  sourceDocName?: string;
+}
+
+export interface StudyPlanStage {
+  id: string;
+  phaseLabel: string;
+  title: string;
+  goal: string;
+  estimatedMinutes: number;
+  topics: string[];
+  tasks: StudyPlanTask[];
+}
+
+export type StudyPlanLevel = "零基础入门" | "巩固进阶" | "冲刺实战";
+
+export interface StudyPlan {
+  id: string;
+  title: string;
+  goal: string;
+  targetDays: number;
+  dailyMinutes: number;
+  level: StudyPlanLevel;
+  strategy: string;
+  tips: string[];
+  sourceDocuments: StudyPlanDocument[];
+  stages: StudyPlanStage[];
+  modelLabel: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface WorkspaceDatabase {
   profile: LearnerProfile;
   todayTasks: TodayTask[];
   knowledgePoints: KnowledgePoint[];
   evidence: EvidenceRecord[];
   materials: StudyMaterial[];
+  studyPlans?: StudyPlan[];
   assessmentHistory: AssessmentRecord[];
   messages: AgentMessage[];
   notifications: NotificationItem[];

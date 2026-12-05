@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   LLM_PRESETS,
   LLM_PROVIDER_META,
+  type LLMModelConfig,
   type LLMModelConfigPublic,
   type LLMProviderPreset,
   type LLMProviderType,
@@ -14,12 +15,15 @@ import {
   type LLMStorePublicPayload,
 } from "@/lib/llm-types";
 import {
-  EASE_EDITORIAL,
-  PageHeader,
-  SPRING_SNAPPY,
-  staggerContainer,
-  staggerItem,
-} from "./motion-primitives";
+  createLLMModelInIDB,
+  deleteLLMModelInIDB,
+  loadLLMStoreFull,
+  loadLLMStorePublic,
+  recordLLMTestResultInIDB,
+  updateLLMModelInIDB,
+  updateLLMRoutingInIDB,
+} from "@/lib/llm-service";
+import { EASE_EDITORIAL, SPRING_SNAPPY } from "./motion-primitives";
 import { ThemeToggle } from "./theme-toggle";
 import { Icon, type IconName } from "./ui-icon";
 
@@ -34,19 +38,19 @@ const ROUTING_MODE_OPTIONS: {
   {
     id: "llm-first",
     label: "大模型优先",
-    description: "优先调用主模型，异常时自动回退备用模型或内置智能体。",
+    description: "优先调用主模型，异常自动回退备用或智能体",
     icon: "zap",
   },
   {
     id: "agent-with-fallback",
     label: "智能体优先",
-    description: "日常由内置伴学智能体响应，必要时再切换外部大模型。",
+    description: "日常由内置智能体驱动，按需切换外部大模型",
     icon: "sparkles",
   },
   {
     id: "agent-only",
     label: "仅内置智能体",
-    description: "纯离线运行，不发起任何外部大模型网络请求。",
+    description: "纯离线运行，不发起外部大模型网络请求",
     icon: "lock",
   },
 ];
@@ -56,7 +60,7 @@ const PROVIDER_SHORT_LABEL: Record<LLMProviderType, string> = {
   "openai-compatible": "OpenAI 兼容",
   openai: "OpenAI",
   anthropic: "Anthropic",
-  google: "Google Gemini",
+  google: "Gemini",
 };
 
 interface ModelFormState {
@@ -243,9 +247,7 @@ export function ModelsConfigPage({
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch("/api/models", { cache: "no-store" });
-        if (!res.ok) throw new Error("无法加载大模型配置");
-        const data = (await res.json()) as LLMStorePublicPayload;
+        const data = await loadLLMStorePublic();
         if (!cancelled) {
           applyStorePayload(data);
         }
@@ -318,17 +320,12 @@ export function ModelsConfigPage({
   const updateRouting = async (patch: Partial<LLMRoutingSettings>) => {
     setSavingRouting(true);
     try {
-      const res = await fetch("/api/models", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      const data = (await res.json()) as LLMStorePublicPayload & { error?: string };
+      const res = await updateLLMRoutingInIDB(patch);
       if (!res.ok) {
-        showToast(data.error ?? "更新策略失败");
+        showToast(res.error);
         return;
       }
-      applyStorePayload(data);
+      applyStorePayload(res.store);
       showToast("调用策略已更新");
     } finally {
       setSavingRouting(false);
@@ -342,36 +339,40 @@ export function ModelsConfigPage({
     setSubmitting(true);
     try {
       const isEdit = Boolean(form.id);
-      const url = isEdit ? `/api/models/${form.id}` : "/api/models";
-      const method = isEdit ? "PATCH" : "POST";
+      const res = isEdit
+        ? await updateLLMModelInIDB(form.id!, {
+            name: form.name,
+            provider: form.provider,
+            modelId: form.modelId,
+            apiKey: form.apiKey,
+            clearApiKey: form.clearApiKey,
+            baseURL: form.baseURL,
+            temperature: form.temperature,
+            maxOutputTokens: form.maxOutputTokens,
+            systemPrompt: form.systemPrompt,
+            enabled: form.enabled,
+          })
+        : await createLLMModelInIDB({
+            name: form.name,
+            provider: form.provider,
+            modelId: form.modelId,
+            apiKey: form.apiKey,
+            baseURL: form.baseURL,
+            temperature: form.temperature,
+            maxOutputTokens: form.maxOutputTokens,
+            systemPrompt: form.systemPrompt,
+            enabled: form.enabled,
+            setAsActive: form.setAsActive,
+          });
 
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.name,
-          provider: form.provider,
-          modelId: form.modelId,
-          apiKey: form.apiKey,
-          clearApiKey: form.clearApiKey,
-          baseURL: form.baseURL,
-          temperature: form.temperature,
-          maxOutputTokens: form.maxOutputTokens,
-          systemPrompt: form.systemPrompt,
-          enabled: form.enabled,
-          setAsActive: form.setAsActive,
-        }),
-      });
-      const data = (await res.json()) as LLMStorePublicPayload & {
-        createdId?: string;
-        error?: string;
-      };
       if (!res.ok) {
-        showToast(data.error ?? "保存模型配置失败");
+        showToast(res.error);
         return;
       }
-      const nextId = isEdit ? form.id : (data.createdId ?? data.models[0]?.id ?? null);
-      applyStorePayload(data, nextId);
+      const nextId = isEdit
+        ? form.id
+        : ("createdId" in res ? res.createdId : res.store.models[0]?.id ?? null);
+      applyStorePayload(res.store, nextId);
       setDraftTestResult(null);
       setDrawerOpen(false);
       setActiveTab("models");
@@ -386,31 +387,44 @@ export function ModelsConfigPage({
     setDraftTesting(true);
     setDraftTestResult(null);
     try {
+      const fullStore = await loadLLMStoreFull();
+      const existing = form.id
+        ? fullStore.models.find((m) => m.id === form.id)
+        : undefined;
+      const now = new Date().toISOString();
+      const config: LLMModelConfig = {
+        id: existing?.id ?? "draft",
+        name: form.name.trim() || existing?.name || "临时测试模型",
+        provider: form.provider,
+        modelId: form.modelId.trim(),
+        apiKey: form.clearApiKey
+          ? ""
+          : form.apiKey.trim().length > 0
+            ? form.apiKey.trim()
+            : (existing?.apiKey ?? ""),
+        baseURL: form.baseURL.trim(),
+        temperature: form.temperature,
+        maxOutputTokens: form.maxOutputTokens,
+        systemPrompt: form.systemPrompt.trim(),
+        enabled: true,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+
       const res = await fetch("/api/models/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: form.id ?? undefined,
-          draft: {
-            name: form.name,
-            provider: form.provider,
-            modelId: form.modelId,
-            apiKey: form.clearApiKey ? "" : form.apiKey,
-            baseURL: form.baseURL,
-            temperature: form.temperature,
-            maxOutputTokens: form.maxOutputTokens,
-          },
-        }),
+        body: JSON.stringify({ config }),
       });
       const data = (await res.json()) as {
         ok: boolean;
         latencyMs: number;
         reply?: string;
         error?: string;
-        store?: LLMStorePublicPayload;
       };
-      if (data.store) {
-        applyStorePayload(data.store);
+      if (existing) {
+        const updatedStore = await recordLLMTestResultInIDB(existing.id, data);
+        applyStorePayload(updatedStore);
       }
       setDraftTestResult({
         ok: data.ok,
@@ -431,21 +445,26 @@ export function ModelsConfigPage({
   const handleTestModel = async (id: string) => {
     setTestingId(id);
     try {
+      const fullStore = await loadLLMStoreFull();
+      const target = fullStore.models.find((m) => m.id === id);
+      if (!target) {
+        showToast("未找到待测试的模型配置");
+        return;
+      }
+
       const res = await fetch("/api/models/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ config: target }),
       });
       const data = (await res.json()) as {
         ok: boolean;
         latencyMs: number;
         reply?: string;
         error?: string;
-        store?: LLMStorePublicPayload;
       };
-      if (data.store) {
-        applyStorePayload(data.store);
-      }
+      const updatedStore = await recordLLMTestResultInIDB(id, data);
+      applyStorePayload(updatedStore);
       showToast(
         data.ok
           ? `连通正常（${data.latencyMs}ms）`
@@ -457,32 +476,26 @@ export function ModelsConfigPage({
   };
 
   const handleToggleEnabled = async (model: LLMModelConfigPublic) => {
-    const res = await fetch(`/api/models/${model.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled: !model.enabled }),
-    });
-    const data = (await res.json()) as LLMStorePublicPayload & { error?: string };
+    const res = await updateLLMModelInIDB(model.id, { enabled: !model.enabled });
     if (!res.ok) {
-      showToast(data.error ?? "更新状态失败");
+      showToast(res.error);
       return;
     }
-    applyStorePayload(data);
+    applyStorePayload(res.store);
     showToast(!model.enabled ? `已启用「${model.name}」` : `已停用「${model.name}」`);
   };
 
   const handleDeleteModel = async (model: LLMModelConfigPublic) => {
-    const res = await fetch(`/api/models/${model.id}`, { method: "DELETE" });
-    const data = (await res.json()) as LLMStorePublicPayload & { error?: string };
+    const res = await deleteLLMModelInIDB(model.id);
     if (!res.ok) {
-      showToast(data.error ?? "删除失败");
+      showToast(res.error);
       return;
     }
     setConfirmDeleteId(null);
     if (editingModelId === model.id) {
       setDrawerOpen(false);
     }
-    applyStorePayload(data);
+    applyStorePayload(res.store);
     showToast(`已删除「${model.name}」`);
   };
 
@@ -492,11 +505,22 @@ export function ModelsConfigPage({
     setPlaygroundRunning(true);
     setPlaygroundOutput(null);
     try {
+      const fullStore = await loadLLMStoreFull();
+      const target = fullStore.models.find((m) => m.id === playgroundModelId);
+      if (!target) {
+        setPlaygroundOutput({
+          ok: false,
+          latencyMs: 0,
+          text: "未找到指定的模型配置",
+        });
+        return;
+      }
+
       const res = await fetch("/api/models/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id: playgroundModelId,
+          config: target,
           prompt: playgroundPrompt.trim(),
         }),
       });
@@ -505,11 +529,9 @@ export function ModelsConfigPage({
         latencyMs: number;
         reply?: string;
         error?: string;
-        store?: LLMStorePublicPayload;
       };
-      if (data.store) {
-        applyStorePayload(data.store);
-      }
+      const updatedStore = await recordLLMTestResultInIDB(playgroundModelId, data);
+      applyStorePayload(updatedStore);
       setPlaygroundOutput({
         ok: data.ok,
         latencyMs: data.latencyMs,
@@ -523,23 +545,78 @@ export function ModelsConfigPage({
   const providerMeta = LLM_PROVIDER_META[form.provider];
 
   return (
-    <div className="relative h-dvh w-full overflow-y-auto bg-canvas text-ink">
-      {/* Clean Sticky Top Navigation */}
-      <header className="surface-glass sticky top-0 z-30 border-b border-line">
-        <div className="mx-auto flex h-14 max-w-[1080px] items-center justify-between gap-4 px-5 sm:px-7 lg:px-9">
+    <div className="relative flex h-dvh w-full flex-col overflow-y-auto bg-canvas text-ink lg:overflow-hidden">
+      {/* Unified Clean Top Bar */}
+      <header className="surface-glass sticky top-0 z-30 flex-none border-b border-line">
+        <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center justify-between gap-4 px-5 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/"
               className="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-line bg-paper px-3 text-[13px] font-semibold text-ink-soft shadow-xs transition-colors hover:border-line-strong hover:text-ink"
             >
               <Icon name="arrowLeft" size={14} />
-              <span>返回工作台</span>
+              <span>工作台</span>
             </Link>
             <span className="hidden h-4 w-px bg-line sm:inline-block" />
-            <span className="hidden truncate text-[13px] font-medium text-muted sm:inline">
-              智学伴 · 大模型配置中心
-            </span>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <h1 className="m-0 truncate text-[15px] font-bold tracking-[-0.01em] text-ink">
+                大模型配置
+              </h1>
+              <span className="hidden items-center gap-1.5 rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] px-2.5 py-0.5 text-[11.5px] font-semibold text-success sm:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                {enabledModels.length}/{models.length} 已启用
+              </span>
+            </div>
           </div>
+
+          {/* Center Tabs on Desktop */}
+          <nav
+            aria-label="大模型配置视图"
+            className="hidden items-center gap-1 rounded-[11px] border border-line bg-surface-subtle p-1 md:inline-flex"
+          >
+            {(
+              [
+                { id: "models", label: "已配置模型", count: models.length, icon: "cpu" },
+                {
+                  id: "presets",
+                  label: "厂商预设",
+                  count: LLM_PRESETS.length,
+                  icon: "sparkles",
+                },
+                { id: "playground", label: "实时调试", count: null, icon: "code" },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[12.5px] font-semibold transition-all ${
+                    active ? "bg-paper text-ink shadow-xs" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  <Icon
+                    name={tab.icon}
+                    size={13}
+                    className={active ? "text-accent" : undefined}
+                  />
+                  <span>{tab.label}</span>
+                  {tab.count !== null && (
+                    <span
+                      className={`rounded-full px-1.5 py-[1px] font-mono text-[10.5px] tabular-nums ${
+                        active
+                          ? "bg-surface-tint text-accent"
+                          : "bg-surface-hover text-muted"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
 
           <div className="flex items-center gap-2.5">
             <ThemeToggle />
@@ -548,613 +625,557 @@ export function ModelsConfigPage({
               className="button primary compact"
               onClick={() => openCreateDrawer()}
             >
-              <Icon name="plus" size={15} />
+              <Icon name="plus" size={14} />
               <span>新增模型</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Centered Airy Content */}
-      <motion.main
-        className="page-content space-y-7"
-        variants={staggerContainer}
-        initial="hidden"
-        animate="show"
-      >
-        <PageHeader
-          eyebrow="系统配置 · Vercel AI SDK"
-          title="大模型与路由策略"
-          description="集中管理多厂商模型接入、主备回退链路与实时调用验证。所有 API Key 仅存储在服务端本地。"
-          actions={
-            <button
-              type="button"
-              className="button secondary compact"
-              onClick={() => setActiveTab("playground")}
-            >
-              <Icon name="code" size={15} />
-              <span>实时调试</span>
-            </button>
-          }
-        />
+      {/* Single-Viewport Balanced Two-Column Workspace */}
+      <div className="mx-auto grid w-full max-w-[1280px] flex-1 grid-cols-1 gap-6 px-5 py-5 sm:px-7 lg:min-h-0 lg:grid-cols-[336px_minmax(0,1fr)]">
+        {/* Mobile Tab Switcher */}
+        <div className="flex items-center gap-1 rounded-[11px] border border-line bg-surface-subtle p-1 md:hidden">
+          {(
+            [
+              { id: "models", label: "已配置", count: models.length },
+              { id: "presets", label: "预设", count: LLM_PRESETS.length },
+              { id: "playground", label: "调试", count: null },
+            ] as const
+          ).map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-1 rounded-[8px] py-1.5 text-[12.5px] font-semibold transition-all ${
+                  active ? "bg-paper text-ink shadow-xs" : "text-muted"
+                }`}
+              >
+                {tab.label}
+                {tab.count !== null ? ` (${tab.count})` : ""}
+              </button>
+            );
+          })}
+        </div>
 
-        {/* Section 1: Routing Strategy Spotlight Card */}
-        <motion.section
-          className="hero-obsidian rounded-[var(--radius-xl)] p-6 sm:p-7"
-          variants={staggerItem}
-        >
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <span className="section-kicker">Routing Policy</span>
-              <h2 className="mt-1 mb-0 text-[18px] font-bold tracking-[-0.02em] text-ink">
-                调用策略与回退链路
-              </h2>
-              <p className="mt-1 mb-0 text-[13px] text-muted">
-                决定伴学助手在回答问题、生成测评与复盘总结时的模型调度顺序。
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {savingRouting ? (
-                <span className="status-chip">
-                  <Icon name="refresh" size={13} className="animate-spin text-accent" />
-                  <span>正在同步策略…</span>
-                </span>
-              ) : (
-                <span className="status-chip complete">
-                  <span>
-                    {enabledModels.length} / {models.length} 个模型已启用
-                  </span>
+        {/* Left Column: Routing Strategy Spotlight Card */}
+        <aside className="flex flex-col lg:min-h-0">
+          <section className="hero-obsidian flex flex-col rounded-[20px] p-5 lg:max-h-full lg:overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="section-kicker">Routing Policy</span>
+                <h2 className="mt-0.5 mb-0 text-[16px] font-bold tracking-[-0.01em] text-ink">
+                  调用策略与链路
+                </h2>
+              </div>
+              {savingRouting && (
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-accent">
+                  <Icon name="refresh" size={12} className="animate-spin" />
+                  同步中
                 </span>
               )}
             </div>
-          </div>
 
-          {/* 3 Spacious Mode Selection Cards */}
-          <div
-            className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-3"
-            role="radiogroup"
-            aria-label="调用策略"
-          >
-            {ROUTING_MODE_OPTIONS.map((option) => {
-              const selected = settings.mode === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  disabled={savingRouting}
-                  onClick={() => void updateRouting({ mode: option.id })}
-                  className={`group flex flex-col items-start rounded-[14px] border p-4 text-left transition-all ${
-                    selected
-                      ? "border-[var(--line-tint)] bg-surface-tint shadow-xs"
-                      : "border-line bg-surface-subtle/70 hover:border-line-strong hover:bg-paper"
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-[14px] font-bold text-ink">
-                      <span
-                        className={`grid h-7 w-7 place-items-center rounded-[8px] transition-colors ${
-                          selected
-                            ? "bg-accent text-white"
-                            : "border border-line bg-paper text-muted group-hover:text-ink"
-                        }`}
-                      >
-                        <Icon name={option.icon} size={14} />
-                      </span>
-                      {option.label}
-                    </span>
-                    <span
-                      className={`grid h-5 w-5 place-items-center rounded-full border transition-colors ${
-                        selected
-                          ? "border-accent bg-accent text-white"
-                          : "border-line-strong bg-paper text-transparent"
-                      }`}
-                    >
-                      <Icon name="check" size={12} />
-                    </span>
-                  </div>
-                  <p className="mt-2.5 mb-0 text-[12.5px] leading-[1.55] text-muted">
-                    {option.description}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Routing Pipeline Controls */}
-          <div className="mt-6 border-t border-line pt-5">
-            {settings.mode === "agent-only" ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line bg-surface-subtle px-4 py-3.5">
-                <div className="flex items-center gap-3">
-                  <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-forest text-lime">
-                    <Icon name="lock" size={16} />
-                  </span>
-                  <div>
-                    <div className="text-[14px] font-semibold text-ink">
-                      当前处于纯内置智能体模式
-                    </div>
-                    <p className="mt-0.5 mb-0 text-[12.5px] text-muted">
-                      所有伴学对话与测评均由本地内置智能体处理，不会消耗外部 API 额度。
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_1fr_auto] md:items-end">
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[12.5px] font-semibold text-ink-soft">
-                    {settings.mode === "agent-with-fallback"
-                      ? "优先切换的大模型（主模型）"
-                      : "主调用模型"}
-                  </span>
-                  <select
-                    aria-label="主调用模型"
-                    className="field-input"
-                    value={settings.activeModelId ?? ""}
-                    onChange={(e) =>
-                      void updateRouting({ activeModelId: e.target.value || null })
-                    }
-                  >
-                    <option value="">未指定主模型</option>
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} · {m.modelId}
-                        {!m.enabled ? "（已停用）" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <div className="hidden h-[38px] items-center justify-center text-muted-light md:flex">
-                  <Icon name="arrowRight" size={16} />
-                </div>
-
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[12.5px] font-semibold text-ink-soft">
-                    备用回退模型
-                  </span>
-                  <select
-                    aria-label="备用回退模型"
-                    className="field-input"
-                    value={settings.fallbackModelId ?? ""}
-                    onChange={(e) =>
-                      void updateRouting({ fallbackModelId: e.target.value || null })
-                    }
-                  >
-                    <option value="">无备用（异常时直退内置智能体）</option>
-                    {models
-                      .filter((m) => m.id !== settings.activeModelId)
-                      .map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} · {m.modelId}
-                          {!m.enabled ? "（已停用）" : ""}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-
-                <div className="flex items-center gap-2">
-                  {activeModel ? (
-                    <button
-                      type="button"
-                      className="button secondary w-full md:w-auto"
-                      disabled={testingId === activeModel.id}
-                      onClick={() => void handleTestModel(activeModel.id)}
-                    >
-                      <Icon
-                        name="refresh"
-                        size={14}
-                        className={testingId === activeModel.id ? "animate-spin" : undefined}
-                      />
-                      <span>
-                        {testingId === activeModel.id ? "测试中…" : "测主模型连通"}
-                      </span>
-                    </button>
-                  ) : (
-                    <span className="inline-flex h-[38px] items-center rounded-[10px] border border-line bg-surface-subtle px-3 text-[12.5px] text-muted">
-                      内置智能体兜底
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </motion.section>
-
-        {/* Section 2: Breathable Navigation Tabs */}
-        <motion.section className="space-y-5" variants={staggerItem}>
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-3">
-            <div className="inline-flex items-center gap-1.5 rounded-[12px] border border-line bg-surface-subtle p-1">
-              {(
-                [
-                  { id: "models", label: "已配置模型", count: models.length, icon: "cpu" },
-                  {
-                    id: "presets",
-                    label: "厂商快速预设",
-                    count: LLM_PRESETS.length,
-                    icon: "sparkles",
-                  },
-                  { id: "playground", label: "实时调用验证", count: null, icon: "code" },
-                ] as const
-              ).map((tab) => {
-                const active = activeTab === tab.id;
+            {/* 3 Clean Mode Options */}
+            <div
+              className="mt-4 space-y-2.5"
+              role="radiogroup"
+              aria-label="调用策略"
+            >
+              {ROUTING_MODE_OPTIONS.map((option) => {
+                const selected = settings.mode === option.id;
                 return (
                   <button
-                    key={tab.id}
+                    key={option.id}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex h-9 items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-semibold transition-all ${
-                      active
-                        ? "bg-paper text-ink shadow-xs"
-                        : "text-muted hover:text-ink"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={savingRouting}
+                    onClick={() => void updateRouting({ mode: option.id })}
+                    className={`group flex w-full items-start gap-3 rounded-[13px] border px-3.5 py-3 text-left transition-all ${
+                      selected
+                        ? "border-[var(--line-tint)] bg-surface-tint shadow-xs"
+                        : "border-line bg-surface-subtle/60 hover:border-line-strong hover:bg-paper"
                     }`}
                   >
-                    <Icon
-                      name={tab.icon}
-                      size={14}
-                      className={active ? "text-accent" : undefined}
-                    />
-                    <span>{tab.label}</span>
-                    {tab.count !== null && (
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
-                          active
-                            ? "bg-surface-tint text-accent"
-                            : "bg-surface-hover text-muted"
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
+                    <span
+                      className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-[8px] transition-colors ${
+                        selected
+                          ? "bg-accent text-white"
+                          : "border border-line bg-paper text-muted group-hover:text-ink"
+                      }`}
+                    >
+                      <Icon name={option.icon} size={14} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13.5px] font-bold text-ink">
+                          {option.label}
+                        </span>
+                        <span
+                          className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border transition-colors ${
+                            selected
+                              ? "border-accent bg-accent text-white"
+                              : "border-line-strong bg-paper text-transparent"
+                          }`}
+                        >
+                          <Icon name="check" size={10} />
+                        </span>
+                      </div>
+                      <p className="mt-0.5 mb-0 text-[12px] leading-[1.45] text-muted">
+                        {option.description}
+                      </p>
+                    </div>
                   </button>
                 );
               })}
             </div>
 
-            {activeTab === "models" && models.length > 0 && (
-              <div className="relative w-full sm:w-[280px]">
-                <Icon
-                  name="search"
-                  size={15}
-                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-light"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="搜索名称、模型 ID 或厂商…"
-                  className="field-input !pl-9"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Tab Panel 1: Configured Models Grid */}
-          {activeTab === "models" && (
-            <div>
-              {loading ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div className="skeleton-shimmer h-[210px] rounded-[18px]" />
-                  <div className="skeleton-shimmer h-[210px] rounded-[18px]" />
-                </div>
-              ) : filteredModels.length === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-[20px] border border-dashed border-line-strong bg-surface-subtle/50 px-6 py-14 text-center">
-                  <span className="grid h-12 w-12 place-items-center rounded-[14px] border border-[var(--line-tint)] bg-surface-tint text-accent">
-                    <Icon name="cpu" size={22} />
-                  </span>
-                  <h3 className="mt-4 mb-1 text-[16px] font-bold text-ink">
-                    {models.length === 0 ? "还没有配置任何大模型" : "没有找到匹配的模型"}
-                  </h3>
-                  <p className="m-0 max-w-[420px] text-[13.5px] text-muted">
-                    {models.length === 0
-                      ? "你可以手动新建配置，或直接从常用厂商预设一键开始。"
-                      : "试试更换关键词，或清空搜索框查看全部模型。"}
-                  </p>
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                    {models.length === 0 ? (
-                      <>
-                        <button
-                          type="button"
-                          className="button primary"
-                          onClick={() => openCreateDrawer()}
-                        >
-                          <Icon name="plus" size={15} />
-                          <span>新建模型配置</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="button secondary"
-                          onClick={() => setActiveTab("presets")}
-                        >
-                          <Icon name="sparkles" size={15} />
-                          <span>浏览厂商预设</span>
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="button secondary"
-                        onClick={() => setSearchQuery("")}
-                      >
-                        清空搜索条件
-                      </button>
-                    )}
-                  </div>
+            {/* Active / Fallback Routing Selectors */}
+            <div className="mt-5 border-t border-line pt-4">
+              {settings.mode === "agent-only" ? (
+                <div className="rounded-[12px] border border-line bg-surface-subtle px-3.5 py-3 text-[12.5px] leading-[1.55] text-muted">
+                  当前为离线模式，所有伴学问答与测评仅由本地内置智能体处理，不消耗外部额度。
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {filteredModels.map((model) => {
-                    const isActive = settings.activeModelId === model.id;
-                    const isFallback = settings.fallbackModelId === model.id;
-                    const isTesting = testingId === model.id;
+                <div className="space-y-3.5">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[12px] font-semibold text-ink-soft">
+                      主调用模型
+                    </span>
+                    <select
+                      aria-label="主调用模型"
+                      className="field-input !min-h-[36px] !text-[13px]"
+                      value={settings.activeModelId ?? ""}
+                      onChange={(e) =>
+                        void updateRouting({ activeModelId: e.target.value || null })
+                      }
+                    >
+                      <option value="">未指定主模型</option>
+                      {models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} · {m.modelId}
+                          {!m.enabled ? "（停用）" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-                    const statusConfig = !model.enabled
-                      ? {
-                          label: "已停用",
-                          textClass: "text-muted",
-                        }
-                      : model.lastTestStatus === "ok"
-                        ? {
-                            label: model.lastTestLatencyMs
-                              ? `连通正常 · ${model.lastTestLatencyMs}ms`
-                              : "连通正常",
-                            textClass: "text-success",
-                          }
-                        : model.lastTestStatus === "error"
-                          ? {
-                              label: "最近测试失败",
-                              textClass: "text-red",
-                            }
-                          : {
-                              label: "尚未测试",
-                              textClass: "text-muted",
-                            };
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[12px] font-semibold text-ink-soft">
+                      备用回退模型
+                    </span>
+                    <select
+                      aria-label="备用回退模型"
+                      className="field-input !min-h-[36px] !text-[13px]"
+                      value={settings.fallbackModelId ?? ""}
+                      onChange={(e) =>
+                        void updateRouting({ fallbackModelId: e.target.value || null })
+                      }
+                    >
+                      <option value="">无备用（直退内置智能体）</option>
+                      {models
+                        .filter((m) => m.id !== settings.activeModelId)
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} · {m.modelId}
+                            {!m.enabled ? "（停用）" : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
 
-                    return (
-                      <article
-                        key={model.id}
-                        className={`flex flex-col justify-between rounded-[18px] border bg-paper p-5 shadow-xs transition-all hover:shadow-sm ${
-                          isActive
-                            ? "border-[var(--line-tint)] ring-1 ring-accent/15"
-                            : "border-line hover:border-line-strong"
-                        } ${!model.enabled ? "opacity-75" : ""}`}
-                      >
-                        <div>
-                          {/* Card Top Row */}
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="m-0 truncate text-[16px] font-bold text-ink">
-                                  {model.name}
-                                </h3>
-                                {isActive && (
-                                  <span className="rounded-full bg-forest px-2.5 py-0.5 text-[11px] font-bold text-lime">
-                                    主模型
-                                  </span>
-                                )}
-                                {isFallback && (
-                                  <span className="rounded-full border border-[var(--amber-border)] bg-[var(--amber-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-amber">
-                                    备用
-                                  </span>
-                                )}
-                                {!model.enabled && (
-                                  <span className="rounded-full border border-line bg-surface-subtle px-2.5 py-0.5 text-[11px] font-medium text-muted">
-                                    已停用
-                                  </span>
-                                )}
-                              </div>
-
-                              <p className="mt-1.5 mb-0 truncate font-mono text-[12.5px] text-ink-soft">
-                                {model.modelId}
-                              </p>
-                            </div>
-
-                            <span className="shrink-0 rounded-[8px] border border-line bg-surface-subtle px-2.5 py-1 text-[11.5px] font-semibold text-muted">
-                              {PROVIDER_SHORT_LABEL[model.provider]}
-                            </span>
-                          </div>
-
-                          {/* Card Metadata Pills */}
-                          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-muted">
-                            <span className={`inline-flex items-center font-medium ${statusConfig.textClass}`}>
-                              {statusConfig.label}
-                            </span>
-
-                            <span className="inline-flex items-center gap-1.5">
-                              <Icon
-                                name="key"
-                                size={13}
-                                className={
-                                  model.hasApiKey ? "text-accent" : "text-muted-light"
-                                }
-                              />
-                              <span>
-                                {model.hasApiKey
-                                  ? `已存 ${model.apiKeyPreview}`
-                                  : "使用环境变量 / 无需密钥"}
-                              </span>
-                            </span>
-
-                            <span className="font-mono text-[12px] text-muted-light">
-                              T={model.temperature.toFixed(1)} · {model.maxOutputTokens} tok
-                            </span>
-                          </div>
-
-                          {/* Error Message Banner if last test failed */}
-                          {model.lastTestStatus === "error" && model.lastTestMessage && (
-                            <div className="mt-3.5 flex items-start gap-2 rounded-[10px] border border-[var(--red-border)] bg-[var(--red-bg)] px-3 py-2 text-[12px] leading-[1.5] text-red">
-                              <Icon name="alert" size={14} className="mt-0.5 shrink-0" />
-                              <span className="line-clamp-2">{model.lastTestMessage}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Card Footer Actions */}
-                        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              className="button secondary compact"
-                              onClick={() => openEditDrawer(model)}
-                            >
-                              <Icon name="pencil" size={13} />
-                              <span>编辑</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="button ghost compact"
-                              disabled={isTesting}
-                              onClick={() => void handleTestModel(model.id)}
-                            >
-                              <Icon
-                                name="refresh"
-                                size={13}
-                                className={isTesting ? "animate-spin" : undefined}
-                              />
-                              <span>{isTesting ? "测试中" : "测连通"}</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="button ghost compact"
-                              onClick={() => openPlaygroundFor(model.id)}
-                            >
-                              <Icon name="code" size={13} />
-                              <span>调试</span>
-                            </button>
-                          </div>
-
-                          <div className="flex items-center gap-1.5">
-                            {!isActive && (
-                              <button
-                                type="button"
-                                className="button ghost compact !text-accent hover:!bg-surface-tint"
-                                onClick={() =>
-                                  void updateRouting({ activeModelId: model.id })
-                                }
-                              >
-                                设为主模型
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="button ghost compact"
-                              onClick={() => void handleToggleEnabled(model)}
-                            >
-                              {model.enabled ? "停用" : "启用"}
-                            </button>
-
-                            {confirmDeleteId === model.id ? (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  className="button ghost compact !px-2"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                >
-                                  取消
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button danger compact !px-2.5"
-                                  onClick={() => void handleDeleteModel(model)}
-                                >
-                                  确认
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                className="delete-task-btn"
-                                title="删除模型配置"
-                                aria-label={`删除 ${model.name}`}
-                                onClick={() => setConfirmDeleteId(model.id)}
-                              >
-                                <Icon name="trash" size={14} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-
-                  {/* Inviting Add New Card */}
-                  {!searchQuery && (
+                  {activeModel && (
                     <button
                       type="button"
-                      onClick={() => openCreateDrawer()}
-                      className="flex min-h-[180px] flex-col items-center justify-center gap-2 rounded-[18px] border border-dashed border-line-strong bg-surface-subtle/40 p-6 text-center transition-all hover:border-accent hover:bg-surface-tint/50"
+                      className="button secondary compact w-full"
+                      disabled={testingId === activeModel.id}
+                      onClick={() => void handleTestModel(activeModel.id)}
                     >
-                      <span className="grid h-10 w-10 place-items-center rounded-[12px] border border-line bg-paper text-accent shadow-xs">
-                        <Icon name="plus" size={18} />
-                      </span>
-                      <span className="text-[14px] font-bold text-ink">
-                        新增自定义模型
-                      </span>
-                      <span className="text-[12.5px] text-muted">
-                        接入 OpenAI、DeepSeek、Claude、Gemini 或本地 Ollama
+                      <Icon
+                        name="refresh"
+                        size={13}
+                        className={testingId === activeModel.id ? "animate-spin" : undefined}
+                      />
+                      <span>
+                        {testingId === activeModel.id ? "正在测试连通…" : "测试主模型连通"}
                       </span>
                     </button>
                   )}
                 </div>
               )}
             </div>
-          )}
 
-          {/* Tab Panel 2: Quick Presets Gallery */}
-          {activeTab === "presets" && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {LLM_PRESETS.map((preset) => (
-                <article
-                  key={preset.id}
-                  className="flex flex-col justify-between rounded-[18px] border border-line bg-paper p-5 shadow-xs transition-all hover:border-[var(--line-tint)] hover:shadow-sm"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="m-0 text-[15.5px] font-bold text-ink">
-                        {preset.label}
-                      </h3>
-                      <span className="shrink-0 rounded-full border border-[var(--line-tint)] bg-surface-tint px-2.5 py-0.5 text-[11px] font-semibold text-accent">
-                        {preset.badge}
-                      </span>
-                    </div>
+            <p className="mt-4 mb-0 border-t border-line pt-3 text-[11.5px] leading-[1.5] text-muted-light">
+              由 Vercel AI SDK 统一调度 · 配置保存在浏览器本地 IndexedDB。
+            </p>
+          </section>
+        </aside>
 
-                    <p className="mt-2 mb-0 font-mono text-[12px] text-ink-soft">
-                      {preset.modelId}
-                    </p>
+        {/* Right Column: Active Tab Workspace (Fits in Viewport) */}
+        <main className="flex min-w-0 flex-col lg:min-h-0">
+          {/* Tab 1: Configured Models */}
+          {activeTab === "models" && (
+            <div className="flex flex-1 flex-col lg:min-h-0">
+              <div className="mb-4 flex flex-none flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="m-0 text-[17px] font-bold tracking-[-0.01em] text-ink">
+                    已配置模型
+                  </h2>
+                  <p className="mt-0.5 mb-0 text-[12.5px] text-muted">
+                    点击卡片即可编辑参数、测试连通或快速切换主模型。
+                  </p>
+                </div>
 
-                    <p className="mt-2.5 mb-0 text-[13px] leading-[1.6] text-muted">
-                      {preset.description}
-                    </p>
+                {models.length > 0 && (
+                  <div className="relative w-full sm:w-[250px]">
+                    <Icon
+                      name="search"
+                      size={14}
+                      className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-light"
+                    />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="筛选名称、ID 或厂商…"
+                      className="field-input !min-h-[36px] !pl-9 !text-[13px]"
+                    />
                   </div>
+                )}
+              </div>
 
-                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-line pt-3.5">
-                    <span className="truncate font-mono text-[11.5px] text-muted-light">
-                      {preset.envHint}
+              <div className="flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+                {loading ? (
+                  <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                    <div className="skeleton-shimmer h-[178px] rounded-[18px]" />
+                    <div className="skeleton-shimmer h-[178px] rounded-[18px]" />
+                  </div>
+                ) : filteredModels.length === 0 ? (
+                  <div className="flex h-full min-h-[280px] flex-col items-center justify-center rounded-[20px] border border-dashed border-line-strong bg-surface-subtle/50 px-6 py-10 text-center">
+                    <span className="grid h-12 w-12 place-items-center rounded-[14px] border border-[var(--line-tint)] bg-surface-tint text-accent">
+                      <Icon name="cpu" size={22} />
                     </span>
-                    <button
-                      type="button"
-                      className="button secondary compact shrink-0"
-                      onClick={() => openCreateDrawer(preset)}
-                    >
-                      <Icon name="plus" size={13} />
-                      <span>使用预设</span>
-                    </button>
+                    <h3 className="mt-4 mb-1 text-[16px] font-bold text-ink">
+                      {models.length === 0 ? "还没有配置任何大模型" : "没有找到匹配的模型"}
+                    </h3>
+                    <p className="m-0 max-w-[380px] text-[13px] text-muted">
+                      {models.length === 0
+                        ? "你可以手动新建配置，或直接从常用厂商预设一键创建。"
+                        : "试试更换关键词，或清空搜索框查看全部模型。"}
+                    </p>
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                      {models.length === 0 ? (
+                        <>
+                          <button
+                            type="button"
+                            className="button primary compact"
+                            onClick={() => openCreateDrawer()}
+                          >
+                            <Icon name="plus" size={14} />
+                            <span>新建模型配置</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="button secondary compact"
+                            onClick={() => setActiveTab("presets")}
+                          >
+                            <Icon name="sparkles" size={14} />
+                            <span>查看厂商预设</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="button secondary compact"
+                          onClick={() => setSearchQuery("")}
+                        >
+                          清空搜索条件
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </article>
-              ))}
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                    {filteredModels.map((model) => {
+                      const isActive = settings.activeModelId === model.id;
+                      const isFallback = settings.fallbackModelId === model.id;
+                      const isTesting = testingId === model.id;
+
+                      const statusConfig = !model.enabled
+                        ? {
+                            dot: "bg-muted-light/60",
+                            label: "已停用",
+                            textClass: "text-muted",
+                          }
+                        : model.lastTestStatus === "ok"
+                          ? {
+                              dot: "bg-success",
+                              label: model.lastTestLatencyMs
+                                ? `连通正常 · ${model.lastTestLatencyMs}ms`
+                                : "连通正常",
+                              textClass: "text-success",
+                            }
+                          : model.lastTestStatus === "error"
+                            ? {
+                                dot: "bg-red",
+                                label: "测试失败",
+                                textClass: "text-red",
+                              }
+                            : {
+                                dot: "bg-[#ffd000]",
+                                label: "未测试",
+                                textClass: "text-muted",
+                              };
+
+                      return (
+                        <article
+                          key={model.id}
+                          className={`flex flex-col justify-between rounded-[18px] border bg-paper p-4.5 shadow-xs transition-all hover:shadow-sm ${
+                            isActive
+                              ? "border-[var(--line-tint)] ring-1 ring-accent/15"
+                              : "border-line hover:border-line-strong"
+                          } ${!model.enabled ? "opacity-75" : ""}`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2.5">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <h3 className="m-0 truncate text-[15px] font-bold text-ink">
+                                    {model.name}
+                                  </h3>
+                                  {isActive && (
+                                    <span className="rounded-full bg-forest px-2 py-[1px] text-[10.5px] font-bold text-lime">
+                                      主模型
+                                    </span>
+                                  )}
+                                  {isFallback && (
+                                    <span className="rounded-full border border-[var(--amber-border)] bg-[var(--amber-bg)] px-2 py-[1px] text-[10.5px] font-semibold text-amber">
+                                      备用
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-1 mb-0 truncate font-mono text-[12px] text-ink-soft">
+                                  {model.modelId}
+                                </p>
+                              </div>
+
+                              <span className="shrink-0 rounded-[7px] border border-line bg-surface-subtle px-2 py-0.5 text-[11px] font-semibold text-muted">
+                                {PROVIDER_SHORT_LABEL[model.provider]}
+                              </span>
+                            </div>
+
+                            <div className="mt-3.5 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12px] text-muted">
+                              <span
+                                className={`inline-flex items-center gap-1.5 font-medium ${statusConfig.textClass}`}
+                              >
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${statusConfig.dot}`}
+                                />
+                                {statusConfig.label}
+                              </span>
+
+                              <span className="inline-flex items-center gap-1">
+                                <Icon
+                                  name="key"
+                                  size={12}
+                                  className={
+                                    model.hasApiKey ? "text-accent" : "text-muted-light"
+                                  }
+                                />
+                                <span>
+                                  {model.hasApiKey ? model.apiKeyPreview : "环境变量"}
+                                </span>
+                              </span>
+
+                              <span className="font-mono text-[11.5px] text-muted-light">
+                                T={model.temperature.toFixed(1)} · {model.maxOutputTokens}
+                              </span>
+                            </div>
+
+                            {model.lastTestStatus === "error" && model.lastTestMessage && (
+                              <div className="mt-3 flex items-center gap-1.5 rounded-[9px] border border-[var(--red-border)] bg-[var(--red-bg)] px-2.5 py-1.5 text-[11.5px] text-red">
+                                <Icon name="alert" size={13} className="shrink-0" />
+                                <span className="truncate">{model.lastTestMessage}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                className="button secondary !min-h-[30px] !rounded-[8px] !px-2.5 !text-[12px]"
+                                onClick={() => openEditDrawer(model)}
+                              >
+                                <Icon name="pencil" size={12} />
+                                <span>编辑</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="button ghost !min-h-[30px] !rounded-[8px] !px-2.5 !text-[12px]"
+                                disabled={isTesting}
+                                onClick={() => void handleTestModel(model.id)}
+                              >
+                                <Icon
+                                  name="refresh"
+                                  size={12}
+                                  className={isTesting ? "animate-spin" : undefined}
+                                />
+                                <span>{isTesting ? "测试中" : "测连通"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="button ghost !min-h-[30px] !rounded-[8px] !px-2 !text-[12px]"
+                                onClick={() => openPlaygroundFor(model.id)}
+                              >
+                                调试
+                              </button>
+                            </div>
+
+                            <div className="flex items-center gap-1">
+                              {!isActive && (
+                                <button
+                                  type="button"
+                                  className="button ghost !min-h-[30px] !rounded-[8px] !px-2 !text-[12px] !text-accent hover:!bg-surface-tint"
+                                  onClick={() =>
+                                    void updateRouting({ activeModelId: model.id })
+                                  }
+                                >
+                                  设为主模型
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="button ghost !min-h-[30px] !rounded-[8px] !px-2 !text-[12px]"
+                                onClick={() => void handleToggleEnabled(model)}
+                              >
+                                {model.enabled ? "停用" : "启用"}
+                              </button>
+
+                              {confirmDeleteId === model.id ? (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    className="button ghost !min-h-[28px] !rounded-[7px] !px-2 !text-[11.5px]"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                  >
+                                    取消
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button danger !min-h-[28px] !rounded-[7px] !px-2 !text-[11.5px]"
+                                    onClick={() => void handleDeleteModel(model)}
+                                  >
+                                    确认
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="delete-task-btn !h-[30px] !w-[30px]"
+                                  title="删除模型配置"
+                                  aria-label={`删除 ${model.name}`}
+                                  onClick={() => setConfirmDeleteId(model.id)}
+                                >
+                                  <Icon name="trash" size={13} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+
+                    {!searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => openCreateDrawer()}
+                        className="flex min-h-[160px] flex-col items-center justify-center gap-1.5 rounded-[18px] border border-dashed border-line-strong bg-surface-subtle/40 p-5 text-center transition-all hover:border-accent hover:bg-surface-tint/50"
+                      >
+                        <span className="grid h-9 w-9 place-items-center rounded-[11px] border border-line bg-paper text-accent shadow-xs">
+                          <Icon name="plus" size={17} />
+                        </span>
+                        <span className="text-[13.5px] font-bold text-ink">
+                          新增自定义模型
+                        </span>
+                        <span className="text-[12px] text-muted">
+                          支持 OpenAI、DeepSeek、Claude、Gemini 或 Ollama
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
-          {/* Tab Panel 3: Dedicated Live Verification Playground */}
+          {/* Tab 2: Quick Presets Gallery */}
+          {activeTab === "presets" && (
+            <div className="flex flex-1 flex-col lg:min-h-0">
+              <div className="mb-4 flex-none">
+                <h2 className="m-0 text-[17px] font-bold tracking-[-0.01em] text-ink">
+                  厂商快速预设
+                </h2>
+                <p className="mt-0.5 mb-0 text-[12.5px] text-muted">
+                  选择常用厂商模板自动填充端点与默认模型，只需补全 API Key 即可使用。
+                </p>
+              </div>
+
+              <div className="flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                  {LLM_PRESETS.map((preset) => (
+                    <article
+                      key={preset.id}
+                      className="flex flex-col justify-between rounded-[16px] border border-line bg-paper p-4 shadow-xs transition-all hover:border-[var(--line-tint)] hover:shadow-sm"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="m-0 text-[14.5px] font-bold text-ink">
+                            {preset.label}
+                          </h3>
+                          <span className="shrink-0 rounded-full border border-[var(--line-tint)] bg-surface-tint px-2 py-0.5 text-[10.5px] font-semibold text-accent">
+                            {preset.badge}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 mb-0 truncate font-mono text-[11.5px] text-ink-soft">
+                          {preset.modelId}
+                        </p>
+                        <p className="mt-2 mb-0 line-clamp-2 text-[12.5px] leading-[1.5] text-muted">
+                          {preset.description}
+                        </p>
+                      </div>
+
+                      <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-line pt-3">
+                        <span className="truncate font-mono text-[11px] text-muted-light">
+                          {preset.envHint}
+                        </span>
+                        <button
+                          type="button"
+                          className="button secondary !min-h-[30px] shrink-0 !rounded-[8px] !px-2.5 !text-[12px]"
+                          onClick={() => openCreateDrawer(preset)}
+                        >
+                          <Icon name="plus" size={12} />
+                          <span>使用</span>
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 3: Live Verification Playground (Fills Viewport Cleanly) */}
           {activeTab === "playground" && (
-            <div className="rounded-[20px] border border-line bg-paper p-6 shadow-xs sm:p-7">
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+            <div className="flex flex-1 flex-col rounded-[20px] border border-line bg-paper p-5 shadow-xs lg:min-h-0">
+              <div className="flex flex-none flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
                 <div>
-                  <h3 className="m-0 text-[16px] font-bold text-ink">实时调用验证</h3>
-                  <p className="mt-1 mb-0 text-[13px] text-muted">
-                    直接通过 Vercel AI SDK 向已保存的模型发送一次测试请求，验证密钥、端点与响应延迟。
+                  <h2 className="m-0 text-[16px] font-bold text-ink">实时调用验证</h2>
+                  <p className="mt-0.5 mb-0 text-[12.5px] text-muted">
+                    直接通过 Vercel AI SDK 验证已保存模型的实际回复与响应延迟。
                   </p>
                 </div>
                 {playgroundOutput && (
@@ -1167,7 +1188,7 @@ export function ModelsConfigPage({
                   >
                     <Icon
                       name={playgroundOutput.ok ? "checkCircle" : "alert"}
-                      size={14}
+                      size={13}
                     />
                     {playgroundOutput.ok ? "响应成功" : "调用失败"} ·{" "}
                     {playgroundOutput.latencyMs}ms
@@ -1175,15 +1196,18 @@ export function ModelsConfigPage({
                 )}
               </div>
 
-              <form onSubmit={handlePlaygroundRun} className="mt-5 space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,320px)_1fr]">
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-[12.5px] font-semibold text-ink-soft">
+              <form
+                onSubmit={handlePlaygroundRun}
+                className="mt-4 flex flex-none flex-col gap-3.5"
+              >
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="flex min-w-[240px] flex-1 flex-col gap-1.5 sm:max-w-[360px]">
+                    <span className="text-[12px] font-semibold text-ink-soft">
                       选择测试模型
                     </span>
                     <select
                       aria-label="选择测试模型"
-                      className="field-input"
+                      className="field-input !min-h-[36px] !text-[13px]"
                       value={playgroundModelId}
                       onChange={(e) => setPlaygroundModelId(e.target.value)}
                       disabled={models.length === 0}
@@ -1199,26 +1223,8 @@ export function ModelsConfigPage({
                       )}
                     </select>
                   </label>
-                </div>
 
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[12.5px] font-semibold text-ink-soft">
-                    测试提示词
-                  </span>
-                  <textarea
-                    rows={3}
-                    className="field-input resize-y !py-2.5 leading-[1.6]"
-                    value={playgroundPrompt}
-                    onChange={(e) => setPlaygroundPrompt(e.target.value)}
-                    placeholder="输入一段问题或指令，测试模型的实际返回效果…"
-                  />
-                </label>
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <span className="text-[12px] text-muted">
-                    提示：此处测试使用已保存的模型配置。
-                  </span>
-                  <div className="flex items-center gap-2">
+                  <div className="ml-auto flex items-center gap-2">
                     {playgroundOutput && (
                       <button
                         type="button"
@@ -1230,37 +1236,59 @@ export function ModelsConfigPage({
                     )}
                     <button
                       type="submit"
-                      className="button primary"
+                      className="button primary compact"
                       disabled={
                         !playgroundModelId || !playgroundPrompt.trim() || playgroundRunning
                       }
                     >
                       <Icon
                         name={playgroundRunning ? "refresh" : "send"}
-                        size={14}
+                        size={13}
                         className={playgroundRunning ? "animate-spin" : undefined}
                       />
-                      <span>{playgroundRunning ? "正在调用…" : "发送测试请求"}</span>
+                      <span>{playgroundRunning ? "正在调用…" : "发送测试"}</span>
                     </button>
                   </div>
                 </div>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-[12px] font-semibold text-ink-soft">
+                    测试提示词
+                  </span>
+                  <textarea
+                    rows={3}
+                    className="field-input resize-none !py-2.5 text-[13.5px] leading-[1.55]"
+                    value={playgroundPrompt}
+                    onChange={(e) => setPlaygroundPrompt(e.target.value)}
+                    placeholder="输入一段问题或指令，测试模型的实际返回效果…"
+                  />
+                </label>
               </form>
 
-              {playgroundOutput && (
-                <div
-                  className={`mt-6 rounded-[14px] border p-4 text-[13.5px] leading-[1.7] whitespace-pre-wrap ${
-                    playgroundOutput.ok
-                      ? "border-[var(--line-tint)] bg-surface-tint/60 text-ink"
-                      : "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
-                  }`}
-                >
-                  {playgroundOutput.text}
-                </div>
-              )}
+              <div className="mt-4 flex min-h-[160px] flex-1 flex-col lg:min-h-0">
+                <span className="mb-1.5 text-[12px] font-semibold text-ink-soft">
+                  模型输出
+                </span>
+                {playgroundOutput ? (
+                  <div
+                    className={`flex-1 overflow-y-auto rounded-[14px] border p-4 text-[13.5px] leading-[1.7] whitespace-pre-wrap ${
+                      playgroundOutput.ok
+                        ? "border-[var(--line-tint)] bg-surface-tint/60 text-ink"
+                        : "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
+                    }`}
+                  >
+                    {playgroundOutput.text}
+                  </div>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center rounded-[14px] border border-dashed border-line bg-surface-subtle/50 p-6 text-center text-[13px] text-muted">
+                    点击「发送测试」后，模型的实际返回内容与耗时将展示在这里。
+                  </div>
+                )}
+              </div>
             </div>
           )}
-        </motion.section>
-      </motion.main>
+        </main>
+      </div>
 
       {/* Spacious Slide-Over Editor Drawer */}
       <AnimatePresence>
@@ -1276,8 +1304,10 @@ export function ModelsConfigPage({
             <motion.div
               role="dialog"
               aria-modal="true"
-              aria-label={isCreating ? "新建模型配置" : `编辑 ${editingModel?.name ?? "模型配置"}`}
-              className="flex h-full w-full max-w-[560px] flex-col border-l border-line-strong bg-paper text-ink shadow-md"
+              aria-label={
+                isCreating ? "新建模型配置" : `编辑 ${editingModel?.name ?? "模型配置"}`
+              }
+              className="flex h-full w-full max-w-[540px] flex-col border-l border-line-strong bg-paper text-ink shadow-md"
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
@@ -1288,7 +1318,7 @@ export function ModelsConfigPage({
               <div className="flex flex-none items-center justify-between gap-3 border-b border-line px-6 py-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="m-0 truncate text-[17px] font-bold text-ink">
+                    <h2 className="m-0 truncate text-[16.5px] font-bold text-ink">
                       {isCreating ? "新建模型配置" : "编辑模型配置"}
                     </h2>
                     {activePresetLabel ? (
@@ -1301,8 +1331,8 @@ export function ModelsConfigPage({
                       </span>
                     )}
                   </div>
-                  <p className="mt-1 mb-0 text-[12.5px] text-muted">
-                    密钥仅保存在服务端本地 `.data/llm-configs.json`，不会下发至浏览器。
+                  <p className="mt-1 mb-0 text-[12px] text-muted">
+                    模型配置与密钥保存在浏览器本地 IndexedDB（`zhixueban_db`），仅在发起调用时经服务端代理转发。
                   </p>
                 </div>
 
@@ -1320,9 +1350,8 @@ export function ModelsConfigPage({
               <form
                 id="model-editor-form"
                 onSubmit={handleSaveModel}
-                className="flex-1 space-y-6 overflow-y-auto px-6 py-6"
+                className="flex-1 space-y-5 overflow-y-auto px-6 py-5"
               >
-                {/* Draft Test Result Banner */}
                 {draftTestResult && (
                   <div
                     className={`flex items-start justify-between gap-3 rounded-[12px] border px-4 py-3 text-[13px] ${
@@ -1355,10 +1384,10 @@ export function ModelsConfigPage({
                 )}
 
                 {/* Group 1: Basic Info */}
-                <fieldset className="m-0 space-y-4 border-0 p-0">
+                <fieldset className="m-0 space-y-3.5 border-0 p-0">
                   <legend className="section-kicker mb-1">基础信息</legend>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <label className="flex flex-col gap-1.5">
                       <span className="text-[12.5px] font-semibold text-ink-soft">
                         提供方（Provider）
@@ -1420,7 +1449,7 @@ export function ModelsConfigPage({
                 </fieldset>
 
                 {/* Group 2: Endpoint & Auth */}
-                <fieldset className="m-0 space-y-4 border-0 border-t border-line pt-5 p-0">
+                <fieldset className="m-0 space-y-3.5 border-0 border-t border-line pt-4 p-0">
                   <legend className="section-kicker mb-1">接口与认证</legend>
 
                   <label className="flex flex-col gap-1.5">
@@ -1506,10 +1535,10 @@ export function ModelsConfigPage({
                 </fieldset>
 
                 {/* Group 3: Generation Parameters */}
-                <fieldset className="m-0 space-y-4 border-0 border-t border-line pt-5 p-0">
+                <fieldset className="m-0 space-y-3.5 border-0 border-t border-line pt-4 p-0">
                   <legend className="section-kicker mb-1">生成参数与提示词</legend>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <label className="flex flex-col gap-1.5">
                       <div className="flex items-center justify-between text-[12.5px] font-semibold text-ink-soft">
                         <span>Temperature</span>
@@ -1562,7 +1591,7 @@ export function ModelsConfigPage({
                     </span>
                     <textarea
                       rows={3}
-                      className="field-input resize-y !py-2.5 leading-[1.6]"
+                      className="field-input resize-y !py-2.5 leading-[1.55]"
                       value={form.systemPrompt}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, systemPrompt: e.target.value }))
@@ -1651,7 +1680,7 @@ export function ModelsConfigPage({
       <AnimatePresence>
         {toast && (
           <motion.div
-            className="toast-pill fixed bottom-6 left-1/2 z-[80] inline-flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-medium"
+            className="toast-pill fixed bottom-5 left-1/2 z-[80] inline-flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium"
             role="status"
             aria-live="polite"
             initial={{ opacity: 0, y: 10, scale: 0.96 }}

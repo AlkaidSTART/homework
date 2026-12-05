@@ -65,6 +65,7 @@ export function generateContextualReply(
 
   const viewHint: Record<ViewId, string> = {
     today: "今日学习路径",
+    plan: "AI 文档解析与学习计划",
     diagnosis: "掌握度诊断图谱",
     tutor: "构造器注入辅导课",
     library: "个人知识资料库",

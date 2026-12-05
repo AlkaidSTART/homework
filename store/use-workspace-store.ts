@@ -1,6 +1,8 @@
 "use client";
 
 import { create } from "zustand";
+import type { ReportData } from "@/app/components/views/learning-views";
+import { loadLLMStoreFull } from "@/lib/llm-service";
 import type {
   AgentMessage,
   AssessmentQuestion,
@@ -8,10 +10,25 @@ import type {
   ViewId,
   WorkspaceDatabase,
 } from "@/lib/types";
-import type { ReportData } from "@/app/components/views/learning-views";
+import { computeReportData } from "@/lib/workspace-seed";
+import {
+  appendChatMessagesInIDB,
+  clearChatInIDB,
+  completeAssessmentInIDB,
+  deleteMaterialInIDB,
+  loadWorkspaceSnapshot,
+  markAllNotificationsReadInIDB,
+  markNotificationReadInIDB,
+  queueTutorReviewInIDB,
+  resetWorkspaceInIDB,
+  saveProfileSettingsInIDB,
+  submitChatFeedbackInIDB,
+  submitDiagnosisQuickCheckInIDB,
+  submitTutorCheckInIDB,
+  toggleTodayTaskInIDB,
+  uploadMaterialsInIDB,
+} from "@/lib/workspace-service";
 import { useUIStore } from "./use-ui-store";
-
-type WorkspacePayload = WorkspaceDatabase & { overallMastery: number };
 
 interface WorkspaceState {
   db: WorkspaceDatabase | null;
@@ -48,14 +65,6 @@ interface WorkspaceState {
   resetWorkspace: () => Promise<void>;
 }
 
-function splitWorkspacePayload(payload: WorkspacePayload): {
-  db: WorkspaceDatabase;
-  overallMastery: number;
-} {
-  const { overallMastery, ...db } = payload;
-  return { db, overallMastery };
-}
-
 export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   db: null,
   overallMastery: 62,
@@ -68,32 +77,18 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   hydrate: async () => {
     set({ loading: true, error: null });
     try {
-      const [wsRes, asmRes, repRes] = await Promise.all([
-        fetch("/api/workspace", { cache: "no-store" }),
-        fetch("/api/assessment", { cache: "no-store" }),
-        fetch("/api/report", { cache: "no-store" }),
-      ]);
-
-      if (!wsRes.ok) throw new Error("无法加载学习空间数据");
-
-      const wsPayload = (await wsRes.json()) as WorkspacePayload;
-      const asmPayload = asmRes.ok
-        ? ((await asmRes.json()) as { questions: AssessmentQuestion[] })
-        : { questions: [] };
-      const repPayload = repRes.ok ? ((await repRes.json()) as ReportData) : null;
-
-      const { db, overallMastery } = splitWorkspacePayload(wsPayload);
+      const snapshot = await loadWorkspaceSnapshot();
       set({
-        db,
-        overallMastery,
-        questions: asmPayload.questions ?? [],
-        report: repPayload,
+        db: snapshot.db,
+        overallMastery: snapshot.overallMastery,
+        questions: snapshot.questions,
+        report: snapshot.report,
         loading: false,
       });
 
       const ui = useUIStore.getState();
-      if (!ui.selectedMaterialId && db.materials[0]?.id) {
-        ui.setSelectedMaterialId(db.materials[0].id);
+      if (!ui.selectedMaterialId && snapshot.db.materials[0]?.id) {
+        ui.setSelectedMaterialId(snapshot.db.materials[0].id);
       }
     } catch (err) {
       set({
@@ -104,221 +99,110 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   },
 
   refreshReport: async () => {
-    try {
-      const res = await fetch("/api/report", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as ReportData;
-        set({ report: data });
-      }
-    } catch {
-      // Keep previous report snapshot on transient failure
-    }
+    const currentDb = get().db;
+    if (!currentDb) return;
+    set({ report: computeReportData(currentDb) });
   },
 
   toggleTodayTask: async (taskId, nextCompleted) => {
-    const res = await fetch(`/api/tasks/${taskId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ completed: nextCompleted }),
-    });
-    const data = await res.json();
+    const res = await toggleTodayTaskInIDB(taskId, nextCompleted);
     if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "更新任务状态失败");
+      useUIStore.getState().notify(res.error);
       return;
     }
 
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              todayTasks: data.todayTasks,
-              profile: data.profile,
-              weeklyRhythm: data.weeklyRhythm,
-            },
-          }
-        : state,
-    );
-    useUIStore.getState().notify(nextCompleted ? "已完成今日任务，专注时长已同步" : "已恢复任务为未完成");
-    void get().refreshReport();
+    set({ db: res.db, report: res.report });
+    useUIStore
+      .getState()
+      .notify(nextCompleted ? "已完成今日任务，专注时长已同步" : "已恢复任务为未完成");
   },
 
   submitQuickCheck: async (answer) => {
-    const res = await fetch("/api/diagnosis", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "submit", answer }),
+    const res = await submitDiagnosisQuickCheckInIDB(answer);
+    set({
+      db: res.db,
+      overallMastery: res.overallMastery,
+      report: res.report,
     });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "提交检查失败");
-      return;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            overallMastery: data.overallMastery,
-            db: {
-              ...state.db,
-              knowledgePoints: data.knowledgePoints,
-              evidence: data.evidence,
-              diagnosisCheck: data.diagnosisCheck,
-            },
-          }
-        : state,
-    );
     useUIStore
       .getState()
-      .notify(data.diagnosisCheck?.correct ? "判断正确，掌握度与置信度已更新" : "已记录错因并刷新诊断证据");
-    void get().refreshReport();
+      .notify(
+        res.db.diagnosisCheck.correct
+          ? "判断正确，掌握度与置信度已更新"
+          : "已记录错因并刷新诊断证据",
+      );
   },
 
   submitTutorCheck: async (answer) => {
-    const res = await fetch("/api/tutor", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "check", answer }),
+    const res = await submitTutorCheckInIDB(answer);
+    set({
+      db: res.db,
+      overallMastery: res.overallMastery,
+      report: res.report,
     });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "提交理解检查失败");
-      return;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              tutor: data.tutor,
-              knowledgePoints: data.knowledgePoints,
-              evidence: data.evidence,
-            },
-          }
-        : state,
-    );
     useUIStore
       .getState()
-      .notify(data.tutor?.understandingCorrect ? "理解检查通过，已写入掌握证据" : "已记录作答并提供针对性解析");
-    void get().refreshReport();
+      .notify(
+        res.db.tutor.understandingCorrect
+          ? "理解检查通过，已写入掌握证据"
+          : "已记录作答并提供针对性解析",
+      );
   },
 
   queueTutorReview: async () => {
-    const res = await fetch("/api/tutor", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "queue_review" }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "加入复习队列失败");
-      return;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              tutor: data.tutor,
-            },
-          }
-        : state,
-    );
+    const res = await queueTutorReviewInIDB();
+    set({ db: res.db });
     useUIStore.getState().notify("已加入明日间隔复习队列");
   },
 
   uploadMaterials: async (files) => {
-    const formData = new FormData();
-    Array.from(files).forEach((file) => formData.append("files", file));
-
-    const res = await fetch("/api/materials", {
-      method: "POST",
-      body: formData,
-    });
-    const data = await res.json();
+    const res = await uploadMaterialsInIDB(files);
     if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "资料上传失败");
+      useUIStore.getState().notify(res.error);
       return;
     }
 
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              materials: data.materials,
-            },
-          }
-        : state,
-    );
-    if (data.created?.[0]?.id) {
-      useUIStore.getState().setSelectedMaterialId(data.created[0].id);
+    set({ db: res.db });
+    if (res.created[0]?.id) {
+      useUIStore.getState().setSelectedMaterialId(res.created[0].id);
     }
-    useUIStore.getState().notify(`已解析 ${data.created?.length ?? 1} 份学习资料并建立引用索引`);
+    useUIStore
+      .getState()
+      .notify(`已解析 ${res.created.length} 份学习资料并建立引用索引`);
   },
 
   deleteMaterial: async (id) => {
-    const res = await fetch(`/api/materials/${id}`, { method: "DELETE" });
-    const data = await res.json();
+    const res = await deleteMaterialInIDB(id);
     if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "删除资料失败");
+      useUIStore.getState().notify(res.error);
       return;
     }
 
-    set((state) =>
-      state.db
-        ? {
-            db: {
-              ...state.db,
-              materials: data.materials,
-            },
-          }
-        : state,
-    );
+    set({ db: res.db });
     const ui = useUIStore.getState();
     if (ui.selectedMaterialId === id) {
-      ui.setSelectedMaterialId(data.materials?.[0]?.id ?? "");
+      ui.setSelectedMaterialId(res.db.materials[0]?.id ?? "");
     }
     ui.notify("已删除资料并移除索引");
   },
 
   completeAssessment: async (answers, elapsedSeconds) => {
-    const res = await fetch("/api/assessment", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ answers, elapsedSeconds }),
+    const res = await completeAssessmentInIDB(answers, elapsedSeconds);
+    set({
+      db: res.db,
+      overallMastery: res.overallMastery,
+      report: res.report,
     });
-    const data = await res.json();
-    if (!res.ok) {
-      useUIStore.getState().notify(data.error ?? "测评提交失败");
-      return null;
-    }
-
-    set((state) =>
-      state.db
-        ? {
-            overallMastery: data.overallMastery,
-            db: {
-              ...state.db,
-              knowledgePoints: data.knowledgePoints,
-              evidence: data.evidence,
-              todayTasks: data.todayTasks,
-              profile: data.profile,
-              assessmentHistory: [data.record, ...state.db.assessmentHistory],
-            },
-          }
-        : state,
-    );
-    useUIStore.getState().notify(`测评已完成，掌握度 +${data.record?.masteryDelta ?? 5}%`);
-    void get().refreshReport();
-    return { masteryDelta: data.record?.masteryDelta ?? 5 };
+    useUIStore.getState().notify(`测评已完成，掌握度 +${res.masteryDelta}%`);
+    return { masteryDelta: res.masteryDelta };
   },
 
   sendChatMessage: async (raw, view) => {
     const text = raw.trim();
     if (!text || get().isStreaming) return;
+
+    const currentDb = get().db;
+    if (!currentDb) return;
 
     const activeView = view ?? useUIStore.getState().currentView;
     const optimisticUserId = `msg-u-local-${Date.now()}`;
@@ -349,10 +233,17 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     );
 
     try {
+      const llmStore = await loadLLMStoreFull();
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, view: activeView, stream: true }),
+        body: JSON.stringify({
+          message: text,
+          view: activeView,
+          stream: true,
+          workspace: currentDb,
+          llmStore,
+        }),
       });
 
       if (!res.ok || !res.body) {
@@ -365,17 +256,17 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
           userMessage: AgentMessage;
           assistantMessage: AgentMessage;
         };
+        const persistedMessages = await appendChatMessagesInIDB(
+          data.userMessage,
+          data.assistantMessage,
+        );
         set((state) =>
           state.db
             ? {
                 isStreaming: false,
                 db: {
                   ...state.db,
-                  messages: [
-                    ...state.db.messages.filter((m) => m.id !== optimisticUserId),
-                    data.userMessage,
-                    data.assistantMessage,
-                  ],
+                  messages: persistedMessages,
                 },
               }
             : { isStreaming: false },
@@ -387,6 +278,13 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
       const decoder = new TextDecoder();
       let buffer = "";
       let activeAssistantId = optimisticAssistantId;
+      let resolvedUserMsg: AgentMessage = {
+        id: optimisticUserId,
+        role: "user",
+        body: text,
+        createdAt: timeLabel,
+      };
+      let resolvedAssistantMsg: AgentMessage | null = null;
 
       const processBlock = (block: string) => {
         const lines = block.split("\n");
@@ -414,6 +312,9 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
 
         if (eventType === "meta") {
           activeAssistantId = payload.assistantId ?? optimisticAssistantId;
+          if (payload.userMessage) {
+            resolvedUserMsg = payload.userMessage;
+          }
           set((state) => {
             if (!state.db) return state;
             const replaced = state.db.messages.map((m) =>
@@ -453,6 +354,7 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
           });
         } else if (eventType === "done" && payload.assistantMessage) {
           const finalMsg = payload.assistantMessage;
+          resolvedAssistantMsg = finalMsg;
           set((state) => {
             if (!state.db) return state;
             return {
@@ -482,7 +384,22 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
         processBlock(buffer);
       }
 
-      set({ isStreaming: false });
+      if (resolvedAssistantMsg) {
+        const persistedMessages = await appendChatMessagesInIDB(
+          resolvedUserMsg,
+          resolvedAssistantMsg,
+        );
+        set((state) =>
+          state.db
+            ? {
+                isStreaming: false,
+                db: { ...state.db, messages: persistedMessages },
+              }
+            : { isStreaming: false },
+        );
+      } else {
+        set({ isStreaming: false });
+      }
     } catch {
       set({ isStreaming: false });
       useUIStore.getState().notify("伴学助手暂时不可用，请稍后重试");
@@ -490,36 +407,30 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   },
 
   submitChatFeedback: async (messageId, feedback) => {
-    const res = await fetch("/api/chat", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messageId, feedback }),
-    });
-    if (!res.ok) return;
-    const data = (await res.json()) as { messages: AgentMessage[] };
+    const messages = await submitChatFeedbackInIDB(messageId, feedback);
     set((state) =>
       state.db
         ? {
             db: {
               ...state.db,
-              messages: data.messages,
+              messages,
             },
           }
         : state,
     );
-    useUIStore.getState().notify(feedback === "helpful" ? "感谢反馈，已记录为有效讲解" : "已记录反馈，将优化后续回答");
+    useUIStore
+      .getState()
+      .notify(feedback === "helpful" ? "感谢反馈，已记录为有效讲解" : "已记录反馈，将优化后续回答");
   },
 
   clearChat: async () => {
-    const res = await fetch("/api/chat", { method: "DELETE" });
-    if (!res.ok) return;
-    const data = (await res.json()) as { messages: AgentMessage[] };
+    const messages = await clearChatInIDB();
     set((state) =>
       state.db
         ? {
             db: {
               ...state.db,
-              messages: data.messages,
+              messages,
             },
           }
         : state,
@@ -528,60 +439,31 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   },
 
   markNotificationRead: async (notificationId) => {
-    const res = await fetch("/api/workspace", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "markNotificationRead", notificationId }),
-    });
-    if (!res.ok) return;
-    const payload = (await res.json()) as WorkspacePayload;
-    const { db, overallMastery } = splitWorkspacePayload(payload);
+    const { db, overallMastery } = await markNotificationReadInIDB(notificationId);
     set({ db, overallMastery });
   },
 
   markAllNotificationsRead: async () => {
-    const res = await fetch("/api/workspace", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "markAllNotificationsRead" }),
-    });
-    if (!res.ok) return;
-    const payload = (await res.json()) as WorkspacePayload;
-    const { db, overallMastery } = splitWorkspacePayload(payload);
+    const { db, overallMastery } = await markAllNotificationsReadInIDB();
     set({ db, overallMastery });
     useUIStore.getState().notify("通知已全部标记为已读");
   },
 
   saveSettings: async (payload) => {
-    const res = await fetch("/api/workspace", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      useUIStore.getState().notify("保存偏好失败");
-      return;
-    }
-    const wsPayload = (await res.json()) as WorkspacePayload;
-    const { db, overallMastery } = splitWorkspacePayload(wsPayload);
-    set({ db, overallMastery });
+    const { db, overallMastery, report } = await saveProfileSettingsInIDB(
+      payload.profile,
+    );
+    set({ db, overallMastery, report });
     useUIStore.getState().notify("学习画像与偏好已保存");
   },
 
   resetWorkspace: async () => {
-    const res = await fetch("/api/workspace", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "reset" }),
-    });
-    if (!res.ok) {
-      useUIStore.getState().notify("重置演示数据失败");
-      return;
+    const { db, overallMastery, report } = await resetWorkspaceInIDB();
+    set({ db, overallMastery, report });
+    const ui = useUIStore.getState();
+    if (db.materials[0]?.id) {
+      ui.setSelectedMaterialId(db.materials[0].id);
     }
-    const wsPayload = (await res.json()) as WorkspacePayload;
-    const { db, overallMastery } = splitWorkspacePayload(wsPayload);
-    set({ db, overallMastery });
-    void get().refreshReport();
-    useUIStore.getState().notify("已重置为初始演示数据");
+    ui.notify("已重置为初始演示数据");
   },
 }));

@@ -8,6 +8,7 @@ import type { ViewId, WorkspaceDatabase } from "./types";
 
 const VIEW_LABELS: Record<ViewId, string> = {
   today: "今日学习工作台",
+  plan: "AI 学习计划规划",
   diagnosis: "学习诊断与掌握图谱",
   tutor: "AI 分步辅导",
   library: "个人资料库与原文引用",

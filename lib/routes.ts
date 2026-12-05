@@ -24,6 +24,15 @@ export const WORKSPACE_ROUTES: WorkspaceRouteConfig[] = [
     hint: "页面",
   },
   {
+    id: "plan",
+    path: "/plan",
+    label: "学习计划",
+    commandLabel: "AI 学习计划规划",
+    group: "学习闭环",
+    icon: "calendar",
+    hint: "/plan",
+  },
+  {
     id: "diagnosis",
     path: "/",
     label: "学习诊断",
@@ -105,6 +114,9 @@ export const NAV_COMMANDS = WORKSPACE_ROUTES.map((route) => ({
 
 export function getViewByPathname(pathname: string | null): ViewId | null {
   if (!pathname) return null;
+  if (pathname === "/plan" || pathname.startsWith("/plan/")) {
+    return "plan";
+  }
   if (pathname === "/user" || pathname.startsWith("/user/")) {
     return "user";
   }

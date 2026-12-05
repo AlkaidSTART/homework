@@ -19,6 +19,7 @@ import {
   ReportView,
   TutorView,
 } from "./views/learning-views";
+import { StudyPlanView } from "./views/study-plan-view";
 import { TodayView } from "./views/today-plan-views";
 import { UserCenterView } from "./views/user-center-view";
 
@@ -69,6 +70,10 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const queueTutorReview = useWorkspaceStore((s) => s.queueTutorReview);
   const uploadMaterials = useWorkspaceStore((s) => s.uploadMaterials);
   const deleteMaterial = useWorkspaceStore((s) => s.deleteMaterial);
+  const generateStudyPlan = useWorkspaceStore((s) => s.generateStudyPlan);
+  const toggleStudyPlanTask = useWorkspaceStore((s) => s.toggleStudyPlanTask);
+  const syncPlanStageToToday = useWorkspaceStore((s) => s.syncPlanStageToToday);
+  const deleteStudyPlan = useWorkspaceStore((s) => s.deleteStudyPlan);
   const completeAssessment = useWorkspaceStore((s) => s.completeAssessment);
   const sendChatMessage = useWorkspaceStore((s) => s.sendChatMessage);
   const submitChatFeedback = useWorkspaceStore((s) => s.submitChatFeedback);
@@ -99,7 +104,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
       if (useUIStore.getState().currentView !== routeView) {
         navigate(routeView);
       }
-    } else if (prevRouteView === "user" && useUIStore.getState().currentView === "user") {
+    } else if (prevRouteView && useUIStore.getState().currentView === prevRouteView) {
       navigate("today");
     }
   }, [pathname, navigate]);
@@ -130,7 +135,9 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
 
   const resolvedView: ViewId =
     getViewByPathname(pathname) ??
-    (currentView === "user" && pathname === "/" ? (initialView ?? "today") : currentView);
+    ((currentView === "user" || currentView === "plan") && pathname === "/"
+      ? (initialView ?? "today")
+      : currentView);
   const activeView: ViewId = ROUTE_BY_ID[resolvedView] ? resolvedView : "today";
 
   useEffect(() => {
@@ -487,6 +494,17 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                   onNavigate={handleNavigate}
                   onAskAgent={askAgent}
                   onToggleTodayTask={toggleTodayTask}
+                />
+              )}
+              {activeView === "plan" && (
+                <StudyPlanView
+                  db={db}
+                  onNavigate={handleNavigate}
+                  onAskAgent={askAgent}
+                  onGenerateStudyPlan={generateStudyPlan}
+                  onTogglePlanTask={toggleStudyPlanTask}
+                  onSyncStageToToday={syncPlanStageToToday}
+                  onDeleteStudyPlan={deleteStudyPlan}
                 />
               )}
               {activeView === "diagnosis" && (

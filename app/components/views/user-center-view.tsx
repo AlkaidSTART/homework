@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 import { motion } from "motion/react";
+import { exportWorkspaceJSONFromIDB } from "@/lib/workspace-service";
 import type { LearnerProfile, ViewId, WorkspaceDatabase } from "@/lib/types";
 import {
   PageHeader,
@@ -309,15 +310,16 @@ export function UserCenterView({
           <motion.section className={CARD_CLASS} variants={staggerItem}>
             <h3 className="m-0 text-[15.5px] font-bold text-ink">数据与隐私</h3>
             <p className="mt-1.5 mb-4 text-[12.5px] leading-[1.6] text-muted">
-              你的学习画像、上传资料索引与测评记录仅保存在当前本地工作台，可随时导出备份或恢复默认演示数据。
+              你的学习画像、上传资料索引与测评记录均保存在浏览器本地 IndexedDB 中，可随时导出备份或恢复默认演示数据。
             </p>
             <div className="flex flex-wrap items-center gap-2.5">
-              <a
-                href="/api/export"
-                className="button secondary compact no-underline"
+              <button
+                type="button"
+                className="button secondary compact"
+                onClick={() => void exportWorkspaceJSONFromIDB()}
               >
                 <Icon name="download" size={14} /> 导出 JSON 数据
-              </a>
+              </button>
               {!confirmReset ? (
                 <button
                   type="button"

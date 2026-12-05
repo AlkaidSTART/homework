@@ -178,6 +178,154 @@ export function createSeedDatabase(): WorkspaceDatabase {
         quotePage: "§ 1.4.1",
       },
     ],
+    studyPlans: [
+      {
+        id: "plan-seed-spring",
+        title: "Spring Boot 核心容器与依赖注入 7 日攻坚计划",
+        goal: "从理解 IoC/DI 原理到独立完成多模块 Bean 装配与单元测试，消除薄弱知识点",
+        targetDays: 7,
+        dailyMinutes: 45,
+        level: "巩固进阶",
+        strategy:
+          "根据已解析的《Spring 实战 · 第 3 章》与《课堂讲义 03》，按「直觉建模 → 注入方式对比实战 → Bean 生命周期追踪 → 迁移测评复盘」四段推进，优先攻克当前掌握度偏低的依赖注入与生命周期环节。",
+        tips: [
+          "先用最小可运行示例对比构造器注入与字段注入，再回到文档核对设计原则",
+          "每完成一个阶段用 3 道场景判断题检验是否真正迁移，避免只看不练",
+          "可将任意阶段的任务一键导入「今日学习」，与专注计时器联动推进",
+        ],
+        sourceDocuments: [
+          {
+            id: "spdoc-seed-1",
+            name: "Spring 实战 · 第 3 章.pdf",
+            format: "PDF",
+            size: "4.2 MB",
+            charCount: 18400,
+            summary:
+              "系统讲解 Spring IoC 容器初始化流程、构造器与 Setter 注入取舍，以及 Bean 生命周期回调机制。",
+            keyTopics: ["IoC 容器", "构造器注入", "Bean 生命周期", "组件扫描"],
+            difficulty: "进阶",
+            uploadedAt: "今天 08:56",
+            materialId: "mat-1",
+          },
+          {
+            id: "spdoc-seed-2",
+            name: "课堂讲义 03 - IoC 与 DI.docx",
+            format: "DOCX",
+            size: "1.1 MB",
+            charCount: 6200,
+            summary:
+              "聚焦控制反转与依赖查找的区别，通过咖啡机示例梳理必需依赖与可选依赖的装配规范。",
+            keyTopics: ["控制反转", "依赖查找", "必需与可选依赖"],
+            difficulty: "基础",
+            uploadedAt: "昨天 19:16",
+            materialId: "mat-2",
+          },
+        ],
+        stages: [
+          {
+            id: "stage-seed-1",
+            phaseLabel: "第 1 阶段 · 第 1-2 天",
+            title: "容器直觉与依赖注入规则",
+            goal: "建立「必需依赖用构造器、可选依赖用 Setter」的自动化判断规则",
+            estimatedMinutes: 75,
+            topics: ["IoC 容器", "控制反转", "构造器注入", "依赖查找"],
+            tasks: [
+              {
+                id: "spt-seed-1",
+                title: "精读讲义中 IoC 与依赖查找对比章节并整理判断表",
+                type: "概念",
+                durationMinutes: 25,
+                deliverable: "1 份 3 种注入方式适用场景对照表",
+                completed: true,
+                sourceDocName: "课堂讲义 03 - IoC 与 DI.docx",
+              },
+              {
+                id: "spt-seed-2",
+                title: "用构造器注入重构 OrderService 并编写无容器单元测试",
+                type: "实战",
+                durationMinutes: 30,
+                deliverable: "通过的 JUnit Mock 单测代码",
+                completed: false,
+                sourceDocName: "Spring 实战 · 第 3 章.pdf",
+              },
+              {
+                id: "spt-seed-3",
+                title: "完成 3 道必需/可选依赖场景迁移测评",
+                type: "测评",
+                durationMinutes: 20,
+                deliverable: "正确率 ≥ 85% 并消除犹豫错题",
+                completed: false,
+              },
+            ],
+          },
+          {
+            id: "stage-seed-2",
+            phaseLabel: "第 2 阶段 · 第 3-5 天",
+            title: "Bean 生命周期与容器回调",
+            goal: "通过日志断点追踪 Bean 实例化、属性填充到销毁的完整时序",
+            estimatedMinutes: 110,
+            topics: ["Bean 生命周期", "BeanPostProcessor", "ApplicationContext"],
+            tasks: [
+              {
+                id: "spt-seed-4",
+                title: "梳理实例化 → 属性注入 → 初始化回调 → 销毁四个节点",
+                type: "概念",
+                durationMinutes: 35,
+                deliverable: "手绘或 Markdown 时序流程图",
+                completed: false,
+                sourceDocName: "Spring 实战 · 第 3 章.pdf",
+              },
+              {
+                id: "spt-seed-5",
+                title: "实现自定义 BeanPostProcessor 打印初始化前后日志",
+                type: "实战",
+                durationMinutes: 45,
+                deliverable: "可观察执行顺序的最小 Demo 项目",
+                completed: false,
+                sourceDocName: "Spring 实战 · 第 3 章.pdf",
+              },
+              {
+                id: "spt-seed-6",
+                title: "排查一次循环依赖报错并记录解决策略",
+                type: "复盘",
+                durationMinutes: 30,
+                deliverable: "循环依赖成因与破局笔记",
+                completed: false,
+              },
+            ],
+          },
+          {
+            id: "stage-seed-3",
+            phaseLabel: "第 3 阶段 · 第 6-7 天",
+            title: "综合装配演练与阶段复盘",
+            goal: "独立搭建包含 Controller/Service/Config 的清晰分层示例并完成总测",
+            estimatedMinutes: 90,
+            topics: ["组件扫描", "多环境配置", "综合迁移"],
+            tasks: [
+              {
+                id: "spt-seed-7",
+                title: "搭建多环境配置文件并验证 Bean 条件装配",
+                type: "实战",
+                durationMinutes: 50,
+                deliverable: "dev/prod 双环境可切换的工程配置",
+                completed: false,
+              },
+              {
+                id: "spt-seed-8",
+                title: "结合错题证据链完成 7 日复盘与下周规划",
+                type: "复盘",
+                durationMinutes: 40,
+                deliverable: "阶段掌握度复盘清单",
+                completed: false,
+              },
+            ],
+          },
+        ],
+        modelLabel: "示例计划 · 可上传新文档重新生成",
+        createdAt: "今天 09:10",
+        updatedAt: "今天 09:10",
+      },
+    ],
     assessmentHistory: [
       {
         id: "asm-0",
@@ -263,10 +411,8 @@ export async function readDb(): Promise<WorkspaceDatabase> {
   try {
     const raw = await fs.readFile(DB_FILE, "utf8");
     const parsed = JSON.parse(raw) as WorkspaceDatabase;
-    if (Array.isArray(parsed.notifications)) {
-      parsed.notifications = parsed.notifications.filter(
-        (n) => (n.targetView as string) !== "plan",
-      );
+    if (!Array.isArray(parsed.studyPlans)) {
+      parsed.studyPlans = createSeedDatabase().studyPlans;
     }
     memoryFallback = parsed;
     return structuredClone(parsed);

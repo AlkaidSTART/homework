@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { NAV_COMMANDS } from "@/lib/routes";
+import { exportWorkspaceJSONFromIDB } from "@/lib/workspace-service";
 import type {
   LearnerProfile,
   NotificationItem,
@@ -407,16 +408,17 @@ export function SettingsModal({
                   <div>
                     <strong className="block text-[13px] text-ink">个人数据导出与重置</strong>
                     <span className="text-[12px] text-muted">
-                      你的资料与学习记录仅保存在本地工作台，可随时导出 JSON 或重置。
+                      你的资料与学习记录保存在浏览器本地 IndexedDB 中，可随时导出 JSON 或重置。
                     </span>
                   </div>
                   <div className="flex flex-none items-center gap-[6px]">
-                    <a
-                      href="/api/export"
-                      className="button secondary compact no-underline"
+                    <button
+                      type="button"
+                      className="button secondary compact"
+                      onClick={() => void exportWorkspaceJSONFromIDB()}
                     >
                       <Icon name="download" size={14} /> 导出
-                    </a>
+                    </button>
                     {!confirmReset ? (
                       <button
                         type="button"
