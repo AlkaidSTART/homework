@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { mutateDb } from "@/lib/store";
 
 export async function PATCH(
@@ -50,10 +51,10 @@ export async function PATCH(
     });
 
     if ("error" in result) {
-      return Response.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
-    return Response.json({
+    return NextResponse.json({
       task: result.task,
       todayTasks: db.todayTasks,
       planTasks: db.planTasks,
@@ -62,7 +63,7 @@ export async function PATCH(
       weeklyRhythm: db.weeklyRhythm,
     });
   } catch {
-    return Response.json({ error: "更新任务失败" }, { status: 400 });
+    return NextResponse.json({ error: "更新任务失败" }, { status: 400 });
   }
 }
 
@@ -89,8 +90,8 @@ export async function DELETE(
   });
 
   if ("error" in result) {
-    return Response.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  return Response.json({ planTasks: db.planTasks, goal: db.goal });
+  return NextResponse.json({ planTasks: db.planTasks, goal: db.goal });
 }

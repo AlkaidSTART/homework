@@ -1,10 +1,10 @@
-import { connection } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { classifyMastery, formatNowTime, mutateDb, readDb } from "@/lib/store";
 
 export async function GET() {
   await connection();
   const db = await readDb();
-  return Response.json({
+  return NextResponse.json({
     tutor: db.tutor,
     materials: db.materials.slice(0, 2),
   });
@@ -67,12 +67,12 @@ export async function POST(request: Request) {
       }
     });
 
-    return Response.json({
+    return NextResponse.json({
       tutor: db.tutor,
       knowledgePoints: db.knowledgePoints,
       evidence: db.evidence,
     });
   } catch {
-    return Response.json({ error: "提交理解检查失败" }, { status: 400 });
+    return NextResponse.json({ error: "提交理解检查失败" }, { status: 400 });
   }
 }

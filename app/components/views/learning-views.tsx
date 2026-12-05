@@ -3,6 +3,7 @@
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { AssessmentQuestion, ViewId, WorkspaceDatabase } from "@/lib/types";
+import { useUIStore } from "@/store";
 import {
   EASE_EDITORIAL,
   PageHeader,
@@ -321,7 +322,8 @@ export function TutorView({
   onSubmitTutorCheck: (answer: number) => Promise<void>;
   onQueueReview: () => Promise<void>;
 }) {
-  const [tab, setTab] = useState<TutorTab>("explain");
+  const tab = useUIStore((s) => s.activeTutorTab);
+  const setTab = useUIStore((s) => s.setActiveTutorTab);
   const [selected, setSelected] = useState<number | null>(db.tutor.understandingAnswer);
   const checked = db.tutor.understandingChecked;
 
@@ -705,9 +707,9 @@ export function LibraryView({
   onUploadMaterials: (files: FileList | File[]) => Promise<void>;
   onDeleteMaterial: (id: string) => Promise<void>;
 }) {
-  const [selectedId, setSelectedId] = useState<string>(
-    initialSelectedId || db.materials[0]?.id || "",
-  );
+  const storeSelectedId = useUIStore((s) => s.selectedMaterialId);
+  const setSelectedId = useUIStore((s) => s.setSelectedMaterialId);
+  const selectedId = storeSelectedId || initialSelectedId || db.materials[0]?.id || "";
   const [dragActive, setDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);

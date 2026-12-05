@@ -1,4 +1,4 @@
-import { connection } from "next/server";
+import { NextResponse, connection } from "next/server";
 import {
   ASSESSMENT_QUESTIONS,
   classifyMastery,
@@ -11,7 +11,7 @@ import {
 export async function GET() {
   await connection();
   const db = await readDb();
-  return Response.json({
+  return NextResponse.json({
     questions: ASSESSMENT_QUESTIONS,
     history: db.assessmentHistory,
   });
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
       return record;
     });
 
-    return Response.json({
+    return NextResponse.json({
       record: result,
       overallMastery: computeOverallMastery(db.knowledgePoints),
       knowledgePoints: db.knowledgePoints,
@@ -128,6 +128,6 @@ export async function POST(request: Request) {
       goal: db.goal,
     });
   } catch {
-    return Response.json({ error: "测评提交失败" }, { status: 400 });
+    return NextResponse.json({ error: "测评提交失败" }, { status: 400 });
   }
 }

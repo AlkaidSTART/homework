@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { PlanTask, ViewId, WorkspaceDatabase } from "@/lib/types";
+import { useUIStore } from "@/store";
 import {
   EASE_EDITORIAL,
   PageHeader,
@@ -442,8 +442,10 @@ export function PlanView({
   onDeletePlanTask: (taskId: string) => Promise<void>;
   onAdjustPlan: (action: "accept" | "decline" | "undo" | "replan") => Promise<void>;
 }) {
-  const [selectedDay, setSelectedDay] = useState(5);
-  const [addModalOpen, setAddModalOpen] = useState(false);
+  const selectedDay = useUIStore((s) => s.selectedPlanDay);
+  const setSelectedDay = useUIStore((s) => s.setSelectedPlanDay);
+  const addModalOpen = useUIStore((s) => s.addTaskModalOpen);
+  const setAddModalOpen = useUIStore((s) => s.setAddTaskModalOpen);
 
   const dayTasks = db.planTasks.filter((task) => task.day === selectedDay);
   const totalDone = db.planTasks.filter((task) => task.completed).length;

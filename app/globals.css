@@ -97,10 +97,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   width: 100%;
   height: 100dvh;
   overflow: hidden;
+  transition: grid-template-columns 280ms cubic-bezier(0.22, 1, 0.36, 1);
   background:
     radial-gradient(circle at 46% -18%, rgba(201, 239, 127, 0.22), transparent 36%),
     radial-gradient(circle at 82% 108%, rgba(196, 224, 196, 0.24), transparent 34%),
     var(--canvas);
+}
+.study-app.is-agent-collapsed {
+  grid-template-columns: 236px minmax(0, 1fr) 0px;
 }
 
 /* Subtle paper architectural grid overlay */
@@ -432,6 +436,48 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 10px;
 }
 .top-avatar { width: 34px; height: 34px; margin-left: 2px; border: 0; border-radius: 10px; }
+.agent-toggle-button {
+  position: relative;
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: 7px;
+  margin-left: 2px;
+  padding: 0 13px;
+  border: 1px solid rgba(21, 36, 27, 0.14);
+  border-radius: 11px;
+  background: linear-gradient(135deg, #1d3225, var(--forest));
+  color: #f4f8f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 8px 18px -6px rgba(21, 36, 27, 0.28);
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 140ms ease;
+}
+.agent-toggle-button svg:first-child { color: var(--lime); }
+.agent-toggle-button svg:last-child { opacity: 0.78; }
+.agent-toggle-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 22px -6px rgba(21, 36, 27, 0.34);
+}
+.agent-toggle-button.is-active {
+  border-color: #c8dbc2;
+  background: #eef6e8;
+  color: var(--forest);
+  box-shadow: var(--shadow-xs);
+}
+.agent-toggle-button.is-active svg:first-child { color: #4a743b; }
+.agent-toggle-button.is-active:hover {
+  background: #e4f0dc;
+  box-shadow: var(--shadow-xs);
+}
+.agent-toggle-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 0 3px rgba(201, 239, 127, 0.28);
+  animation: typing 1.2s infinite ease-in-out;
+}
 
 .page-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; }
 .page-content { width: 100%; max-width: 1120px; margin: 0 auto; padding: 30px 30px 56px; }
@@ -597,14 +643,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .agent-column {
   position: relative;
   z-index: 15;
+  min-width: 0;
   height: 100dvh;
   padding: 12px;
+  overflow: hidden;
   border-left: 1px solid var(--line);
   background: radial-gradient(circle at 80% 4%, rgba(201, 239, 127, 0.24), transparent 28%), #eceee6;
+  transition:
+    padding 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 280ms ease,
+    opacity 200ms ease;
+}
+.agent-column.is-collapsed {
+  padding: 12px 0;
+  border-left-color: transparent;
+  opacity: 0;
+  pointer-events: none;
 }
 .agent-shell {
   display: flex;
-  width: 100%;
+  width: 368px;
+  min-width: 368px;
   height: 100%;
   flex-direction: column;
   overflow: hidden;
@@ -1775,7 +1834,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .notification-popover {
   position: absolute;
   top: 48px;
-  right: 40px;
+  right: 150px;
   z-index: 45;
   width: 340px;
   overflow: hidden;

@@ -1,4 +1,4 @@
-import { connection } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { generateContextualReply } from "@/lib/agent-engine";
 import { formatNowTime, mutateDb, readDb } from "@/lib/store";
 import type { AgentMessage, ViewId } from "@/lib/types";
@@ -6,7 +6,7 @@ import type { AgentMessage, ViewId } from "@/lib/types";
 export async function GET() {
   await connection();
   const db = await readDb();
-  return Response.json({ messages: db.messages });
+  return NextResponse.json({ messages: db.messages });
 }
 
 export async function POST(request: Request) {
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
 
     const text = body.message?.trim();
     if (!text) {
-      return Response.json({ error: "消息内容不能为空" }, { status: 400 });
+      return NextResponse.json({ error: "消息内容不能为空" }, { status: 400 });
     }
 
     const activeView: ViewId = body.view ?? "today";
@@ -93,9 +93,9 @@ export async function POST(request: Request) {
       });
     }
 
-    return Response.json({ userMessage: userMsg, assistantMessage: assistantMsg });
+    return NextResponse.json({ userMessage: userMsg, assistantMessage: assistantMsg });
   } catch {
-    return Response.json({ error: "发送消息失败" }, { status: 400 });
+    return NextResponse.json({ error: "发送消息失败" }, { status: 400 });
   }
 }
 
@@ -113,9 +113,9 @@ export async function PATCH(request: Request) {
       }
     });
 
-    return Response.json({ messages: db.messages });
+    return NextResponse.json({ messages: db.messages });
   } catch {
-    return Response.json({ error: "反馈记录失败" }, { status: 400 });
+    return NextResponse.json({ error: "反馈记录失败" }, { status: 400 });
   }
 }
 
@@ -130,5 +130,5 @@ export async function DELETE() {
       },
     ];
   });
-  return Response.json({ messages: db.messages });
+  return NextResponse.json({ messages: db.messages });
 }

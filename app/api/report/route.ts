@@ -1,4 +1,4 @@
-import { connection } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { computeOverallMastery, readDb } from "@/lib/store";
 
 export async function GET() {
@@ -34,7 +34,7 @@ export async function GET() {
     { label: "预期", value: Math.min(96, overallMastery + 9), note: "下周预期" },
   ];
 
-  return Response.json({
+  return NextResponse.json({
     hours,
     minutes,
     completionRate,

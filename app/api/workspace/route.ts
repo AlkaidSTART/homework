@@ -1,11 +1,11 @@
-import { connection } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { computeOverallMastery, mutateDb, readDb, resetDb } from "@/lib/store";
 import type { LearnerProfile, LearningGoal } from "@/lib/types";
 
 export async function GET() {
   await connection();
   const db = await readDb();
-  return Response.json({
+  return NextResponse.json({
     ...db,
     overallMastery: computeOverallMastery(db.knowledgePoints),
   });
@@ -22,7 +22,7 @@ export async function PATCH(request: Request) {
 
     if (body.action === "reset") {
       const fresh = await resetDb();
-      return Response.json({
+      return NextResponse.json({
         ...fresh,
         overallMastery: computeOverallMastery(fresh.knowledgePoints),
       });
@@ -45,11 +45,11 @@ export async function PATCH(request: Request) {
       }
     });
 
-    return Response.json({
+    return NextResponse.json({
       ...db,
       overallMastery: computeOverallMastery(db.knowledgePoints),
     });
   } catch {
-    return Response.json({ error: "Invalid request payload" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
   }
 }

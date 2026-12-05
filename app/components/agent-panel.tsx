@@ -27,6 +27,7 @@ const VIEW_CONTEXT_TITLE: Record<ViewId, { title: string; step: string }> = {
 };
 
 export function AgentPanel({
+  open,
   currentView,
   messages,
   isStreaming,
@@ -34,7 +35,9 @@ export function AgentPanel({
   onFeedback,
   onClear,
   onOpenCitation,
+  onCollapse,
 }: {
+  open: boolean;
   currentView: ViewId;
   messages: AgentMessage[];
   isStreaming: boolean;
@@ -42,17 +45,19 @@ export function AgentPanel({
   onFeedback: (messageId: string, feedback: "helpful" | "inaccurate") => void;
   onClear: () => void;
   onOpenCitation: (materialId?: string) => void;
+  onCollapse: () => void;
 }) {
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!open) return;
     const element = scrollRef.current;
     if (element) {
       element.scrollTo({ top: element.scrollHeight, behavior: "smooth" });
     }
-  }, [messages, isStreaming]);
+  }, [messages, isStreaming, open]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -65,7 +70,12 @@ export function AgentPanel({
   const prompts = QUICK_PROMPTS[currentView];
 
   return (
-    <aside className="agent-column" aria-label="伴学助手">
+    <aside
+      className={`agent-column ${open ? "is-open" : "is-collapsed"}`}
+      aria-label="伴学助手"
+      aria-hidden={!open}
+      inert={!open}
+    >
       <div className="agent-shell">
         <header className="agent-head">
           <div className="agent-identity">
@@ -87,11 +97,22 @@ export function AgentPanel({
           <div className="agent-head-actions" style={{ position: "relative" }}>
             <button
               type="button"
-              aria-label="清空对话"
-              title="清空对话"
-              onClick={() => setMenuOpen((open) => !open)}
+              aria-label="更多操作"
+              title="更多操作"
+              onClick={() => setMenuOpen((openMenu) => !openMenu)}
             >
               <Icon name="more" size={19} />
+            </button>
+            <button
+              type="button"
+              aria-label="收起伴学助手"
+              title="收起伴学助手 (⌘J)"
+              onClick={() => {
+                setMenuOpen(false);
+                onCollapse();
+              }}
+            >
+              <Icon name="panelRightClose" size={18} />
             </button>
             <AnimatePresence>
               {menuOpen && (

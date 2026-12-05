@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { mutateDb } from "@/lib/store";
 
 export async function POST(request: Request) {
@@ -94,7 +95,7 @@ export async function POST(request: Request) {
       return { message: "操作完成" };
     });
 
-    return Response.json({
+    return NextResponse.json({
       message: result.message,
       planTasks: db.planTasks,
       planAdjustment: db.planAdjustment,
@@ -102,6 +103,6 @@ export async function POST(request: Request) {
       auditEvents: db.auditEvents.slice(0, 10),
     });
   } catch {
-    return Response.json({ error: "计划调整失败" }, { status: 400 });
+    return NextResponse.json({ error: "计划调整失败" }, { status: 400 });
   }
 }

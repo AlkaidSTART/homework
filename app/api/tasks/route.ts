@@ -1,11 +1,11 @@
-import { connection } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { mutateDb, readDb } from "@/lib/store";
 import type { PlanTask } from "@/lib/types";
 
 export async function GET() {
   await connection();
   const db = await readDb();
-  return Response.json({
+  return NextResponse.json({
     todayTasks: db.todayTasks,
     planTasks: db.planTasks,
     planAdjustment: db.planAdjustment,
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
     const title = body.title?.trim();
     if (!title) {
-      return Response.json({ error: "任务标题不能为空" }, { status: 400 });
+      return NextResponse.json({ error: "任务标题不能为空" }, { status: 400 });
     }
     const day = Math.min(7, Math.max(1, Number(body.day) || 5));
     const durationMinutes = Math.min(120, Math.max(10, Number(body.durationMinutes) || 20));
@@ -51,11 +51,11 @@ export async function POST(request: Request) {
       return newTask;
     });
 
-    return Response.json(
+    return NextResponse.json(
       { task: result, planTasks: db.planTasks, goal: db.goal },
       { status: 201 },
     );
   } catch {
-    return Response.json({ error: "无法创建任务" }, { status: 400 });
+    return NextResponse.json({ error: "无法创建任务" }, { status: 400 });
   }
 }

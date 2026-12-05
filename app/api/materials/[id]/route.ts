@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { mutateDb } from "@/lib/store";
 
 export async function DELETE(
@@ -20,8 +21,8 @@ export async function DELETE(
   });
 
   if ("error" in result) {
-    return Response.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  return Response.json({ materials: db.materials });
+  return NextResponse.json({ materials: db.materials });
 }

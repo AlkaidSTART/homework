@@ -1,4 +1,4 @@
-import { connection } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { mutateDb, readDb } from "@/lib/store";
 import type { StudyMaterial } from "@/lib/types";
 
@@ -39,7 +39,7 @@ function extractConceptsFromFilename(name: string): {
 export async function GET() {
   await connection();
   const db = await readDb();
-  return Response.json({ materials: db.materials });
+  return NextResponse.json({ materials: db.materials });
 }
 
 export async function POST(request: Request) {
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     }
 
     if (!uploadedMeta.length) {
-      return Response.json({ error: "请至少上传一份有效资料" }, { status: 400 });
+      return NextResponse.json({ error: "请至少上传一份有效资料" }, { status: 400 });
     }
 
     const { db, result } = await mutateDb((draft) => {
@@ -107,8 +107,8 @@ export async function POST(request: Request) {
       return created;
     });
 
-    return Response.json({ created: result, materials: db.materials }, { status: 201 });
+    return NextResponse.json({ created: result, materials: db.materials }, { status: 201 });
   } catch {
-    return Response.json({ error: "资料解析失败，请稍后重试" }, { status: 400 });
+    return NextResponse.json({ error: "资料解析失败，请稍后重试" }, { status: 400 });
   }
 }
