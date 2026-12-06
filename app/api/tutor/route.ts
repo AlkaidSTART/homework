@@ -1,9 +1,7 @@
-import { generateText } from "ai";
 import { NextResponse, connection } from "next/server";
-import { createLanguageModel } from "@/lib/llm-provider";
-import { readLLMStore, resolveCandidateModels } from "@/lib/llm-store";
 import type { LLMStoreData } from "@/lib/llm-types";
 import { formatZodError, TutorPostSchema } from "@/lib/schemas";
+import { executeStructuredSkill, tutorHintSkill } from "@/lib/skills";
 import {
   classifyMastery,
   computeOverallMastery,
@@ -206,46 +204,29 @@ export async function POST(request: Request) {
 
     if (body.action === "hint") {
       const db = await readDb();
-      const kp = db.knowledgePoints.find(
-        (p) => p.id === (body.knowledgePointId ?? db.tutor.knowledgePointId),
+      const targetKpId = body.knowledgePointId ?? db.tutor.knowledgePointId;
+      const kp = db.knowledgePoints.find((p) => p.id === targetKpId);
+      const lesson = getLessonByKnowledgePoint(targetKpId);
+
+      const execution = await executeStructuredSkill(
+        tutorHintSkill,
+        {
+          knowledgePointName: kp?.name ?? "Spring Boot 依赖注入",
+          questionPrompt: body.questionPrompt,
+          codeSample: lesson.codeSample,
+        },
+        { llmStore: body.llmStore as LLMStoreData | undefined },
       );
-      const llmStore = (body.llmStore as LLMStoreData | undefined) ?? (await readLLMStore());
-      const candidates = resolveCandidateModels(llmStore);
-
-      if (candidates.length > 0 && llmStore.settings.mode !== "agent-only") {
-        try {
-          const candidate = candidates[0];
-          const model = createLanguageModel(candidate);
-          const result = await generateText({
-            model,
-            system:
-              "你是智学伴的启发式辅导教练。只给 2 句以内的思路引导提示，严禁直接说出选项字母或最终答案。",
-            prompt: `当前知识点：${kp?.name ?? "Spring Boot 依赖注入"}\n题目：${body.questionPrompt}`,
-            temperature: 0.4,
-            maxOutputTokens: 220,
-            abortSignal: AbortSignal.timeout(15000),
-          });
-          const hint = result.text.trim();
-          if (hint) {
-            return NextResponse.json({
-              hint,
-              modelLabel: `${candidate.name} · ${candidate.modelId}`,
-            });
-          }
-        } catch {
-          // Fallback to deterministic hint
-        }
-      }
-
-      const fallbackHint = body.questionPrompt.includes("可选")
-        ? "提示：先判断这个依赖在对象创建时是否「缺了就无法工作」。如果不是必需品，想想哪种注入允许对象先实例化再按需装配。"
-        : body.questionPrompt.includes("生命周期") || body.questionPrompt.includes("构造器")
-          ? "提示：按照 Spring 容器装配的先后顺序思考——先准备被依赖的 Bean，还是先调用外层类的构造器？"
-          : `提示：聚焦「${kp?.name ?? "依赖注入方式"}」的核心判断标准——先区分必需依赖与可选依赖，再看问题是在启动期暴露还是运行期暴露。`;
 
       return NextResponse.json({
-        hint: fallbackHint,
-        modelLabel: "内置启发式教练",
+        hint: execution.data.guidingQuestion,
+        hintData: execution.data,
+        modelLabel: execution.modelLabel,
+        skill: {
+          id: execution.skillId,
+          version: execution.skillVersion,
+          schemaValidated: execution.schemaValidated,
+        },
       });
     }
 

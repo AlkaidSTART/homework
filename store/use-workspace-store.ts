@@ -4,6 +4,11 @@ import { create } from "zustand";
 import type { ReportData } from "@/app/components/views/learning-views";
 import { loadLLMStoreFull } from "@/lib/llm-service";
 import type {
+  DiagnosisReportOutput,
+  ReportInsightsOutput,
+  TutorHintOutput,
+} from "@/lib/schemas/learning";
+import type {
   AgentMessage,
   AssessmentQuestion,
   LearnerProfile,
@@ -28,9 +33,26 @@ interface WorkspaceState {
   humanAuthExpiresAt: number | null;
   humanChallengeOpen: boolean;
   pendingChatRequest: { raw: string; view?: ViewId } | null;
+  diagnosisAnalysis: { data: DiagnosisReportOutput; modelLabel: string } | null;
+  diagnosisAnalyzing: boolean;
+  reportInsights: { data: ReportInsightsOutput; modelLabel: string } | null;
+  reportAnalyzing: boolean;
+  tutorHint: { data: TutorHintOutput; modelLabel: string } | null;
+  tutorHintLoading: boolean;
+  assessmentGenerating: boolean;
+  assessmentFocusSummary: string | null;
+  assessmentModelLabel: string | null;
+  reanalyzingMaterialId: string | null;
+  replanningPlanId: string | null;
 
   hydrate: () => Promise<void>;
   refreshReport: () => Promise<void>;
+  runDiagnosisAnalysis: () => Promise<void>;
+  generateReportInsights: () => Promise<void>;
+  requestTutorHint: (questionPrompt: string, knowledgePointId?: string) => Promise<void>;
+  generateAdaptiveAssessment: (count?: number, focusKnowledgePointId?: string) => Promise<void>;
+  reanalyzeMaterial: (id: string) => Promise<void>;
+  replanStudyPlan: (planId: string, reason?: string) => Promise<void>;
   toggleTodayTask: (taskId: string, nextCompleted: boolean) => Promise<void>;
   submitQuickCheck: (answer: number) => Promise<void>;
   submitTutorCheck: (answer: number) => Promise<void>;
@@ -87,6 +109,17 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
   humanAuthExpiresAt: null,
   humanChallengeOpen: false,
   pendingChatRequest: null,
+  diagnosisAnalysis: null,
+  diagnosisAnalyzing: false,
+  reportInsights: null,
+  reportAnalyzing: false,
+  tutorHint: null,
+  tutorHintLoading: false,
+  assessmentGenerating: false,
+  assessmentFocusSummary: null,
+  assessmentModelLabel: null,
+  reanalyzingMaterialId: null,
+  replanningPlanId: null,
 
   hydrate: async () => {
     set({ loading: true, error: null });
@@ -161,6 +194,192 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
     const currentDb = get().db;
     if (!currentDb) return;
     set({ report: computeReportData(currentDb) });
+  },
+
+  runDiagnosisAnalysis: async () => {
+    set({ diagnosisAnalyzing: true });
+    try {
+      const llmStore = await loadLLMStoreFull().catch(() => null);
+      const res = await fetch("/api/diagnosis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "analyze", llmStore }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.analysis) {
+        useUIStore.getState().notify(data.error ?? "生成诊断分析失败");
+        return;
+      }
+      set({
+        diagnosisAnalysis: {
+          data: data.analysis as DiagnosisReportOutput,
+          modelLabel: data.modelLabel ?? "结构化诊断引擎",
+        },
+      });
+      useUIStore.getState().notify("已完成结构化学习诊断分析");
+    } catch {
+      useUIStore.getState().notify("网络异常，诊断分析失败");
+    } finally {
+      set({ diagnosisAnalyzing: false });
+    }
+  },
+
+  generateReportInsights: async () => {
+    set({ reportAnalyzing: true });
+    try {
+      const llmStore = await loadLLMStoreFull().catch(() => null);
+      const res = await fetch("/api/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ llmStore }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.insights) {
+        useUIStore.getState().notify(data.error ?? "生成周报深度解读失败");
+        return;
+      }
+      set({
+        report: data.report ?? get().report,
+        reportInsights: {
+          data: data.insights as ReportInsightsOutput,
+          modelLabel: data.modelLabel ?? "周报解读引擎",
+        },
+      });
+      useUIStore.getState().notify("已生成结构化周报深度解读");
+    } catch {
+      useUIStore.getState().notify("网络异常，生成周报解读失败");
+    } finally {
+      set({ reportAnalyzing: false });
+    }
+  },
+
+  requestTutorHint: async (questionPrompt, knowledgePointId) => {
+    set({ tutorHintLoading: true });
+    try {
+      const llmStore = await loadLLMStoreFull().catch(() => null);
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "hint",
+          questionPrompt,
+          knowledgePointId,
+          llmStore,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.hintData) {
+        useUIStore.getState().notify(data.error ?? "获取启发提示失败");
+        return;
+      }
+      set({
+        tutorHint: {
+          data: data.hintData as TutorHintOutput,
+          modelLabel: data.modelLabel ?? "启发式辅导教练",
+        },
+      });
+    } catch {
+      useUIStore.getState().notify("网络异常，获取启发提示失败");
+    } finally {
+      set({ tutorHintLoading: false });
+    }
+  },
+
+  generateAdaptiveAssessment: async (count = 3, focusKnowledgePointId) => {
+    set({ assessmentGenerating: true });
+    try {
+      const llmStore = await loadLLMStoreFull().catch(() => null);
+      const res = await fetch("/api/assessment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "generate",
+          count,
+          focusKnowledgePointId,
+          llmStore,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.questions)) {
+        useUIStore.getState().notify(data.error ?? "生成自适应测评失败");
+        return;
+      }
+      set({
+        questions: data.questions as AssessmentQuestion[],
+        assessmentFocusSummary: data.focusSummary ?? null,
+        assessmentModelLabel: data.modelLabel ?? null,
+      });
+      useUIStore.getState().notify(`已按 Schema 生成 ${data.questions.length} 道自适应测评题`);
+    } catch {
+      useUIStore.getState().notify("网络异常，生成测评题目失败");
+    } finally {
+      set({ assessmentGenerating: false });
+    }
+  },
+
+  reanalyzeMaterial: async (id) => {
+    set({ reanalyzingMaterialId: id });
+    try {
+      const llmStore = await loadLLMStoreFull().catch(() => null);
+      const res = await fetch(`/api/materials/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reanalyze", llmStore }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "重新解析资料失败");
+        return;
+      }
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                materials: data.materials ?? state.db.materials,
+              },
+            }
+          : state,
+      );
+      useUIStore.getState().notify("已通过 Skill 重新索引资料并更新摘要");
+    } catch {
+      useUIStore.getState().notify("网络异常，重新解析资料失败");
+    } finally {
+      set({ reanalyzingMaterialId: null });
+    }
+  },
+
+  replanStudyPlan: async (planId, reason) => {
+    set({ replanningPlanId: planId });
+    try {
+      const llmStore = await loadLLMStoreFull().catch(() => null);
+      const res = await fetch(`/api/study-plan/${planId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "replan", reason, llmStore }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        useUIStore.getState().notify(data.error ?? "动态重规划失败");
+        return;
+      }
+      set((state) =>
+        state.db
+          ? {
+              db: {
+                ...state.db,
+                studyPlans: data.studyPlans ?? state.db.studyPlans,
+                auditEvents: data.auditEvents ?? state.db.auditEvents,
+              },
+            }
+          : state,
+      );
+      useUIStore.getState().notify("已结合薄弱点完成结构化动态重规划");
+    } catch {
+      useUIStore.getState().notify("网络异常，动态重规划失败");
+    } finally {
+      set({ replanningPlanId: null });
+    }
   },
 
   toggleTodayTask: async (taskId, nextCompleted) => {
@@ -717,6 +936,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
         const payload = JSON.parse(dataLine) as {
           userMessage?: AgentMessage;
           assistantId?: string;
+          keyTakeaway?: string;
+          followUpPrompts?: string[];
           citation?: string;
           citationMaterialId?: string;
           modelLabel?: string;
@@ -741,6 +962,8 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => ({
                     id: activeAssistantId,
                     role: "assistant",
                     body: "",
+                    keyTakeaway: payload.keyTakeaway,
+                    followUpPrompts: payload.followUpPrompts,
                     citation: payload.citation,
                     citationMaterialId: payload.citationMaterialId,
                     modelLabel: payload.modelLabel,

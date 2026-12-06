@@ -64,6 +64,8 @@ export interface StudyMaterial {
   concepts: string[];
   quote: string;
   quotePage: string;
+  summary?: string;
+  difficulty?: "基础" | "进阶" | "综合";
 }
 
 export interface AssessmentQuestion {
@@ -101,6 +103,8 @@ export interface AgentMessage {
   id: string;
   role: "assistant" | "user";
   body: string;
+  keyTakeaway?: string;
+  followUpPrompts?: string[];
   citation?: string;
   citationMaterialId?: string;
   modelLabel?: string;

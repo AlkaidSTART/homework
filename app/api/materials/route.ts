@@ -124,6 +124,8 @@ export async function POST(request: Request) {
           concepts: analysis.concepts,
           quote: analysis.quote,
           quotePage: analysis.quotePage,
+          summary: analysis.summary,
+          difficulty: analysis.difficulty,
         };
       });
 

@@ -2,6 +2,11 @@
 
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import type {
+  DiagnosisReportOutput,
+  ReportInsightsOutput,
+  TutorHintOutput,
+} from "@/lib/schemas/learning";
 import type { AssessmentQuestion, ViewId, WorkspaceDatabase } from "@/lib/types";
 import { useUIStore } from "@/store";
 import {
@@ -31,12 +36,18 @@ export function DiagnosisView({
   overallMastery,
   onNavigate,
   onAskAgent,
+  diagnosisAnalysis,
+  diagnosisAnalyzing,
+  onRunDiagnosisAnalysis,
 }: {
   db: WorkspaceDatabase;
   overallMastery: number;
   onNavigate: (view: ViewId) => void;
   onAskAgent: (prompt: string) => void;
   onSubmitQuickCheck?: (answer: number) => Promise<void>;
+  diagnosisAnalysis?: { data: DiagnosisReportOutput; modelLabel: string } | null;
+  diagnosisAnalyzing?: boolean;
+  onRunDiagnosisAnalysis?: () => Promise<void>;
 }) {
   const [filter, setFilter] = useState<"all" | "weak" | "growing" | "strong">("all");
 
@@ -90,15 +101,76 @@ export function DiagnosisView({
               </small>
             </strong>
           </div>
-          <button
-            className="button secondary compact"
-            type="button"
-            onClick={() => onAskAgent("根据我的诊断报告，重新分析我的薄弱点")}
-          >
-            <Icon name="refresh" size={14} /> AI 复核
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onRunDiagnosisAnalysis && (
+              <button
+                className="button primary compact"
+                type="button"
+                disabled={diagnosisAnalyzing}
+                onClick={() => void onRunDiagnosisAnalysis()}
+              >
+                <Icon name="sparkles" size={14} />{" "}
+                {diagnosisAnalyzing ? "诊断生成中…" : "AI 深度诊断"}
+              </button>
+            )}
+            <button
+              className="button secondary compact"
+              type="button"
+              onClick={() => onAskAgent("根据我的诊断报告，重新分析我的薄弱点")}
+            >
+              <Icon name="refresh" size={14} /> AI 复核
+            </button>
+          </div>
         </div>
       </motion.header>
+
+      {diagnosisAnalysis && (
+        <motion.section
+          className="mt-6 rounded-[16px] border border-[var(--line-tint)] bg-surface-tint p-5"
+          variants={staggerItem}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-emerald">
+              <Icon name="sparkles" size={13} /> 结构化诊断结论 · {diagnosisAnalysis.modelLabel}
+            </span>
+            <span className="rounded-full border border-[var(--line-tint)] bg-paper px-2.5 py-0.5 text-[11px] text-emerald">
+              Schema 校验通过
+            </span>
+          </div>
+          <h2 className="mt-2 mb-2 text-[17px] font-bold text-ink">
+            {diagnosisAnalysis.data.headline}
+          </h2>
+          <div className="grid gap-3 text-[13px] leading-[1.6] md:grid-cols-2">
+            <div className="rounded-[12px] border border-line bg-paper p-3.5">
+              <span className="text-[11.5px] font-semibold text-orange">薄弱根因</span>
+              <p className="mt-1 mb-0 text-ink-soft">{diagnosisAnalysis.data.weakPointRootCause}</p>
+            </div>
+            <div className="rounded-[12px] border border-line bg-paper p-3.5">
+              <span className="text-[11.5px] font-semibold text-emerald">稳固优势</span>
+              <p className="mt-1 mb-0 text-ink-soft">{diagnosisAnalysis.data.strengthHighlight}</p>
+            </div>
+          </div>
+          <div className="mt-3 space-y-2">
+            <span className="block text-[11.5px] font-semibold text-muted">建议立即执行的补救动作</span>
+            <div className="grid gap-2.5 md:grid-cols-2">
+              {diagnosisAnalysis.data.recommendedActions.map((act, idx) => (
+                <div
+                  key={`${act.title}-${idx}`}
+                  className="rounded-[12px] border border-line bg-paper p-3 text-[12.5px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-ink">{act.title}</strong>
+                    <span className="flex-none font-mono text-[11px] text-emerald">
+                      {act.durationMinutes}m
+                    </span>
+                  </div>
+                  <p className="mt-1 mb-0 text-muted">{act.reason}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </motion.section>
+      )}
 
       {/* Filter Bar + Structured Evidence Table (No Card Boxes) */}
       <motion.section className="mt-6" variants={staggerItem}>
@@ -335,6 +407,9 @@ export function TutorView({
   onAskAgent,
   onSubmitTutorCheck,
   onQueueReview,
+  tutorHint,
+  tutorHintLoading,
+  onRequestTutorHint,
 }: {
   db: WorkspaceDatabase;
   notify: (message: string) => void;
@@ -342,6 +417,9 @@ export function TutorView({
   onAskAgent: (prompt: string) => void;
   onSubmitTutorCheck: (answer: number) => Promise<void>;
   onQueueReview: () => Promise<void>;
+  tutorHint?: { data: TutorHintOutput; modelLabel: string } | null;
+  tutorHintLoading?: boolean;
+  onRequestTutorHint?: (questionPrompt: string, knowledgePointId?: string) => Promise<void>;
 }) {
   const [activeStep, setActiveStep] = useState<number>(2);
   const [selected, setSelected] = useState<number | null>(db.tutor.understandingAnswer);
@@ -634,14 +712,53 @@ export function TutorView({
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                className="button primary compact mt-3"
-                disabled={selected === null}
-                onClick={() => selected !== null && onSubmitTutorCheck(selected)}
-              >
-                提交检查
-              </button>
+              <div className="mt-3 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="button primary compact"
+                    disabled={selected === null}
+                    onClick={() => selected !== null && onSubmitTutorCheck(selected)}
+                  >
+                    提交检查
+                  </button>
+                  {onRequestTutorHint && (
+                    <button
+                      type="button"
+                      className="button secondary compact"
+                      disabled={tutorHintLoading}
+                      onClick={() =>
+                        void onRequestTutorHint(
+                          "如果 CoffeeMaker 的奶泡机依赖是「可选」的，哪种方式更合适？",
+                          db.tutor.knowledgePointId,
+                        )
+                      }
+                    >
+                      <Icon name="lightbulb" size={14} />{" "}
+                      {tutorHintLoading ? "生成提示中…" : "AI 启发提示"}
+                    </button>
+                  )}
+                </div>
+                {tutorHint && (
+                  <div className="rounded-[12px] border border-[var(--line-tint)] bg-surface-tint p-3.5 text-[12.5px] leading-[1.6]">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-emerald">
+                      <span>启发式提示 · {tutorHint.modelLabel}</span>
+                      <span>不剧透引导</span>
+                    </div>
+                    <p className="mt-1.5 mb-1 font-medium text-ink">
+                      {tutorHint.data.guidingQuestion}
+                    </p>
+                    <p className="mt-1 mb-1 text-ink-soft">
+                      <strong className="text-emerald">判断口诀：</strong>
+                      {tutorHint.data.keyRule}
+                    </p>
+                    <p className="mt-1 mb-0 text-muted">
+                      <strong className="text-orange">避坑提醒：</strong>
+                      {tutorHint.data.avoidPitfall}
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </aside>

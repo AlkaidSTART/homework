@@ -81,6 +81,28 @@ export const StudyPlanOutputSchema = z.object({
 export type StudyPlanOutput = z.infer<typeof StudyPlanOutputSchema>;
 
 /**
+ * 严格的 AI 结构化输出 Schema：学习计划动态重规划
+ */
+export const StudyReplanTaskSchema = z.object({
+  title: z.string().min(2).max(80).describe("新增或调整的补救学习任务标题"),
+  type: StudyPlanTaskTypeSchema.describe("任务类型"),
+  durationMinutes: z.number().int().min(10).max(90).describe("建议专注时长（分钟）"),
+  deliverable: z.string().min(2).max(120).describe("完成后的验收标准"),
+  reason: z.string().min(4).max(160).describe("插入该补救任务的诊断依据"),
+});
+
+export const StudyReplanOutputSchema = z.object({
+  adjustmentSummary: z.string().min(6).max(200).describe("本次动态重规划的核心调整策略说明"),
+  remedialTasks: z
+    .array(StudyReplanTaskSchema)
+    .min(1)
+    .max(3)
+    .describe("1-3 个针对薄弱点的补救学习任务"),
+});
+
+export type StudyReplanOutput = z.infer<typeof StudyReplanOutputSchema>;
+
+/**
  * API 请求校验 Schema：JSON 方式创建学习计划
  */
 export const StudyPlanCreateJsonSchema = z.object({
@@ -139,5 +161,6 @@ export const StudyPlanPatchSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("replan"),
     reason: z.string().trim().max(240).optional(),
+    llmStore: z.unknown().optional(),
   }),
 ]);

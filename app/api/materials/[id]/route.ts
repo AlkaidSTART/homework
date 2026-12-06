@@ -69,6 +69,8 @@ export async function PATCH(
         item.concepts = execution.data.concepts;
         item.quote = execution.data.quote;
         item.quotePage = execution.data.quotePage;
+        item.summary = execution.data.summary;
+        item.difficulty = execution.data.difficulty;
         item.status = "ready";
         draft.auditEvents.unshift({
           id: `aud-mat-reanalyze-${Date.now()}`,

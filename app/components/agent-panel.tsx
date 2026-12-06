@@ -553,7 +553,28 @@ export function AgentPanel({
                               </div>
 
                               <div className="pl-7">
+                                {message.keyTakeaway && (
+                                  <div className="mb-2.5 rounded-[10px] border border-[var(--line-tint)] bg-surface-tint px-3 py-2 text-[12.5px] leading-[1.6] text-ink">
+                                    <span className="mr-1.5 font-semibold text-emerald">核心结论：</span>
+                                    {message.keyTakeaway}
+                                  </div>
+                                )}
                                 <FormattedMessageBody body={message.body} />
+
+                                {message.followUpPrompts && message.followUpPrompts.length > 0 && (
+                                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                    {message.followUpPrompts.map((followUp) => (
+                                      <button
+                                        key={followUp}
+                                        type="button"
+                                        className="rounded-full border border-line bg-surface-subtle px-2.5 py-1 text-[11.5px] text-ink-soft transition-colors hover:border-[var(--line-tint)] hover:bg-surface-tint hover:text-emerald"
+                                        onClick={() => void onSend(followUp)}
+                                      >
+                                        {followUp}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
 
                                 {message.body.length > 0 && (
                                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

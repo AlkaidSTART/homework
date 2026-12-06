@@ -1,8 +1,10 @@
 import { assessmentGeneratorSkill } from "./assessment-skill";
 import { diagnosisAdvisorSkill } from "./diagnosis-skill";
 import { materialAnalyzerSkill } from "./material-analysis-skill";
+import { reportInsightsSkill } from "./report-insights-skill";
 import { studyPlanArchitectSkill } from "./study-plan-skill";
-import { studyTutorSkill } from "./tutor-skill";
+import { studyReplanSkill } from "./study-replan-skill";
+import { chatReplySkill, studyTutorSkill, tutorHintSkill } from "./tutor-skill";
 
 export {
   executeStructuredSkill,
@@ -18,6 +20,10 @@ export {
   type StudyPlanSkillInput,
 } from "./study-plan-skill";
 export {
+  studyReplanSkill,
+  type StudyReplanSkillInput,
+} from "./study-replan-skill";
+export {
   materialAnalyzerSkill,
   type MaterialAnalysisSkillInput,
 } from "./material-analysis-skill";
@@ -30,15 +36,27 @@ export {
   type DiagnosisSkillInput,
 } from "./diagnosis-skill";
 export {
+  reportInsightsSkill,
+  type ReportInsightsSkillInput,
+} from "./report-insights-skill";
+export {
+  chatReplySkill,
   studyTutorSkill,
+  tutorHintSkill,
+  type ChatReplySkillInput,
   type StudyTutorSkillInput,
+  type TutorHintSkillInput,
 } from "./tutor-skill";
 
 export const SKILL_REGISTRY = [
   studyPlanArchitectSkill,
+  studyReplanSkill,
   materialAnalyzerSkill,
   assessmentGeneratorSkill,
   diagnosisAdvisorSkill,
+  reportInsightsSkill,
+  tutorHintSkill,
+  chatReplySkill,
   studyTutorSkill,
 ] as const;
 

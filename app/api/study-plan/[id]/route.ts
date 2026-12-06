@@ -1,5 +1,7 @@
 import { NextResponse, connection } from "next/server";
+import type { LLMStoreData } from "@/lib/llm-types";
 import { formatZodError, StudyPlanPatchSchema } from "@/lib/schemas";
+import { executeStructuredSkill, studyReplanSkill } from "@/lib/skills";
 import { formatNowTime, mutateDb, readDb } from "@/lib/store";
 import type { StudyPlanTask, TodayTask } from "@/lib/types";
 import { computeReportData } from "@/lib/workspace-seed";
@@ -34,6 +36,42 @@ export async function PATCH(
     }
 
     const body = parsed.data;
+
+    let structuredReplan:
+      | {
+          adjustmentSummary: string;
+          remedialTasks: {
+            title: string;
+            type: "概念" | "实战" | "测评" | "复盘";
+            durationMinutes: number;
+            deliverable: string;
+            reason: string;
+          }[];
+          modelLabel: string;
+        }
+      | undefined;
+
+    if (body.action === "replan") {
+      const currentDb = await readDb();
+      const targetPlan = (currentDb.studyPlans ?? []).find((p) => p.id === id);
+      if (!targetPlan) {
+        return NextResponse.json({ error: "未找到对应的学习计划" }, { status: 404 });
+      }
+      const execution = await executeStructuredSkill(
+        studyReplanSkill,
+        {
+          plan: targetPlan,
+          db: currentDb,
+          reason: body.reason,
+        },
+        { llmStore: body.llmStore as LLMStoreData | undefined },
+      );
+      structuredReplan = {
+        adjustmentSummary: execution.data.adjustmentSummary,
+        remedialTasks: execution.data.remedialTasks,
+        modelLabel: execution.modelLabel,
+      };
+    }
 
     const { db, result } = await mutateDb((draft) => {
       const plans = draft.studyPlans ?? [];
@@ -150,36 +188,35 @@ export async function PATCH(
       }
 
       if (body.action === "replan") {
-        const weakPoints = draft.knowledgePoints.filter((kp) => kp.tone === "weak");
-        const primaryWeak = weakPoints[0];
         const targetStage =
           plan.stages.find((s) => s.tasks.some((t) => !t.completed)) ?? plan.stages[0];
 
-        if (targetStage && primaryWeak) {
-          const remedialTitle = `补救微练：${primaryWeak.name} 核心误区对比`;
-          const alreadyExists = targetStage.tasks.some((t) => t.title === remedialTitle);
-          if (!alreadyExists) {
-            targetStage.tasks.unshift({
-              id: `spt-replan-${Date.now()}`,
-              title: remedialTitle,
-              type: "实战",
-              durationMinutes: 20,
-              deliverable: `完成「${primaryWeak.name}」2 道反例对比并刷新掌握证据`,
-              completed: false,
-              sourceDocName: plan.sourceDocuments[0]?.name,
-            });
-            targetStage.estimatedMinutes = targetStage.tasks.reduce(
-              (sum, t) => sum + t.durationMinutes,
-              0,
-            );
-          }
+        if (targetStage && structuredReplan) {
+          const baseTs = Date.now();
+          structuredReplan.remedialTasks.forEach((rt, idx) => {
+            const alreadyExists = targetStage.tasks.some((t) => t.title === rt.title);
+            if (!alreadyExists) {
+              targetStage.tasks.unshift({
+                id: `spt-replan-${baseTs}-${idx}`,
+                title: rt.title,
+                type: rt.type,
+                durationMinutes: rt.durationMinutes,
+                deliverable: rt.deliverable,
+                completed: false,
+                sourceDocName: plan.sourceDocuments[0]?.name,
+              });
+            }
+          });
+          targetStage.estimatedMinutes = targetStage.tasks.reduce(
+            (sum, t) => sum + t.durationMinutes,
+            0,
+          );
         }
 
         const reasonText =
-          body.reason?.trim() ||
-          (primaryWeak
-            ? `检测到「${primaryWeak.name}」当前仍为薄弱（${primaryWeak.score}分），已向未完成阶段优先插入 20 分钟补救任务`
-            : "已根据最新学习进度压缩已完成内容并优化剩余阶段节奏");
+          structuredReplan?.adjustmentSummary ??
+          body.reason?.trim() ??
+          "已根据最新学习进度优化剩余阶段节奏";
 
         plan.strategy = `${plan.strategy}（动态重排：${reasonText}）`;
         plan.updatedAt = formatNowTime();
@@ -188,7 +225,7 @@ export async function PATCH(
           id: `aud-replan-${Date.now()}`,
           action: "study_plan.replanned",
           detail: `动态调整学习计划「${plan.title}」：${reasonText}`,
-          ruleVersion: "plan-replan-v1.0",
+          ruleVersion: "skill-study-replan-1.0.0",
           createdAt: new Date().toISOString(),
         });
         return { ok: true as const, plan };
@@ -211,6 +248,7 @@ export async function PATCH(
       auditEvents: db.auditEvents,
       report: computeReportData(db),
       syncedCount: "syncedCount" in result ? result.syncedCount : undefined,
+      replanResult: structuredReplan,
     });
   } catch {
     return NextResponse.json({ error: "更新学习计划失败" }, { status: 400 });

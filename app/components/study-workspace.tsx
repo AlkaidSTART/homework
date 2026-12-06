@@ -94,9 +94,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
 
   const isHumanVerified =
     Boolean(humanAuthToken) && typeof humanAuthExpiresAt === "number";
-  // MaxKB does not call this project's protected LLM API, so it needs no human challenge.
-  const isAgentAccessible = Boolean(MAXKB_CHAT_URL) || isHumanVerified;
-  const effectiveAgentPanelOpen = agentPanelOpen && isAgentAccessible;
+  const effectiveAgentPanelOpen = agentPanelOpen && isHumanVerified;
 
   useEffect(() => {
     if (!humanAuthToken || typeof humanAuthExpiresAt !== "number") return;
@@ -185,10 +183,6 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
       cancelHumanVerification();
       return;
     }
-    if (MAXKB_CHAT_URL) {
-      setAgentPanelOpen(true);
-      return;
-    }
     const { humanAuthToken: token, humanAuthExpiresAt: expiresAt } =
       useWorkspaceStore.getState();
     const valid =
@@ -224,14 +218,18 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   }, [toggleCommandPalette, handleToggleAgentPanel, closeAllOverlays]);
 
   const askAgent = (prompt: string) => {
-    if (MAXKB_CHAT_URL) {
-      setAgentPanelOpen(true);
-      return;
-    }
     const { humanAuthToken: token, humanAuthExpiresAt: expiresAt } =
       useWorkspaceStore.getState();
     const valid =
       Boolean(token) && typeof expiresAt === "number" && expiresAt > Date.now();
+    if (MAXKB_CHAT_URL) {
+      if (valid) {
+        setAgentPanelOpen(true);
+      } else {
+        openHumanChallenge();
+      }
+      return;
+    }
     if (valid) {
       setAgentPanelOpen(true);
     }
@@ -645,7 +643,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         currentView={activeView}
         messages={db.messages}
         isStreaming={isStreaming}
-        isHumanVerified={isAgentAccessible}
+        isHumanVerified={isHumanVerified}
         onSend={(message) => void sendChatMessage(message, activeView)}
         onFeedback={(messageId, feedback) => void submitChatFeedback(messageId, feedback)}
         onClear={() => void clearChat()}

@@ -1,6 +1,6 @@
 import { NextResponse, connection } from "next/server";
 import type { LLMStoreData } from "@/lib/llm-types";
-import { diagnosisAdvisorSkill, executeStructuredSkill } from "@/lib/skills";
+import { executeStructuredSkill, reportInsightsSkill } from "@/lib/skills";
 import { readDb } from "@/lib/store";
 import { computeReportData } from "@/lib/workspace-seed";
 
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     const db = await readDb();
     const report = computeReportData(db);
     const execution = await executeStructuredSkill(
-      diagnosisAdvisorSkill,
+      reportInsightsSkill,
       { db },
       { llmStore: clientLlmStore },
     );

@@ -60,6 +60,8 @@ export function StudyPlanView({
   onTogglePlanTask,
   onSyncStageToToday,
   onDeleteStudyPlan,
+  onReplanStudyPlan,
+  replanningPlanId,
 }: {
   db: WorkspaceDatabase;
   onNavigate: (view: ViewId) => void;
@@ -80,6 +82,8 @@ export function StudyPlanView({
   ) => Promise<void>;
   onSyncStageToToday: (planId: string, stageId: string) => Promise<void>;
   onDeleteStudyPlan: (planId: string) => Promise<void>;
+  onReplanStudyPlan?: (planId: string) => Promise<void>;
+  replanningPlanId?: string | null;
 }) {
   const plans = useMemo(() => db.studyPlans ?? [], [db.studyPlans]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>(plans[0]?.id ?? "");
@@ -547,6 +551,17 @@ export function StudyPlanView({
               </div>
 
               <div className="flex flex-none flex-wrap items-center gap-2">
+                {onReplanStudyPlan && (
+                  <button
+                    type="button"
+                    className="button secondary compact"
+                    disabled={replanningPlanId === activePlan.id}
+                    onClick={() => void onReplanStudyPlan(activePlan.id)}
+                  >
+                    <Icon name="refresh" size={14} />{" "}
+                    {replanningPlanId === activePlan.id ? "重规划中…" : "AI 动态重规划"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="button ghost compact"
