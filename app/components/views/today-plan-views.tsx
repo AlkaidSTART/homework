@@ -87,15 +87,27 @@ export function TodayView({
       >
         <div>
           <div className="eyebrow">
-            12月5日 · 星期六 · 第 49 周
+            {new Date().toLocaleDateString("zh-CN", {
+              month: "long",
+              day: "numeric",
+              weekday: "long",
+            })}
           </div>
           <h1 className="m-0 text-[clamp(26px,2.8vw,34px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
-            早上好，{db.profile.name.slice(0, 1)}同学。
+            {db.profile.name && db.profile.name !== "学习者"
+              ? `你好，${db.profile.name}。`
+              : "欢迎来到智学伴。"}
           </h1>
           <p className="mt-1.5 mb-0 text-[13.5px] text-muted">
-            今天把「依赖注入」从看懂练到会用，还剩{" "}
-            <strong className="font-semibold text-ink">{remainingMinutes} 分钟</strong>{" "}
-            即可清空今日路径。
+            {db.todayTasks.length > 0 ? (
+              <>
+                今日路径还有{" "}
+                <strong className="font-semibold text-ink">{remainingMinutes} 分钟</strong>{" "}
+                待完成，{activeTask ? `建议优先「${activeTask.title}」。` : "继续保持节奏。"}
+              </>
+            ) : (
+              "暂无待办任务，可前往「学习计划」生成路径或直接向右侧智能体提问。"
+            )}
           </p>
         </div>
 
@@ -234,6 +246,23 @@ export function TodayView({
         </div>
 
         <div className="border-t border-line">
+          {db.todayTasks.length === 0 && (
+            <div className="flex flex-col items-start justify-between gap-3 border-b border-line px-3 py-6 sm:flex-row sm:items-center">
+              <div>
+                <p className="m-0 text-[13.5px] font-medium text-ink">今日暂无学习任务</p>
+                <p className="mt-1 mb-0 text-[12.5px] text-muted">
+                  你可以上传资料并生成个性化学习计划，再把阶段任务同步到今日路径。
+                </p>
+              </div>
+              <button
+                type="button"
+                className="button secondary compact"
+                onClick={() => onNavigate("plan")}
+              >
+                去制定学习计划 <Icon name="arrowRight" size={13} />
+              </button>
+            </div>
+          )}
           {db.todayTasks.map((task, index) => {
             const done = task.completed;
             const isFocused = activeTask?.id === task.id && !done;
@@ -317,16 +346,37 @@ export function TodayView({
           <div className="flex items-center gap-2 text-[12px] font-semibold text-emerald">
             <Icon name="sparkles" size={14} />
             <span>AI 学情洞察</span>
-            <span className="font-normal text-muted">
-              · 置信度 {db.knowledgePoints[1]?.confidence ?? 82}%
-            </span>
+            {db.knowledgePoints[0] && (
+              <span className="font-normal text-muted">
+                · 置信度 {db.knowledgePoints[0].confidence}%
+              </span>
+            )}
           </div>
-          <h3 className="mt-2 mb-1.5 text-[17px] leading-[1.4] font-bold text-ink">
-            薄弱点不在语法，而在「何时选哪种注入」。
-          </h3>
-          <p className="m-0 text-[13.5px] leading-[1.65] text-muted">
-            昨天 2 道错题均发生在可选依赖与必需依赖的判断，且平均犹豫 18s。建议先明确二分规则，再进入代码练习。
-          </p>
+          {(() => {
+            const weakKp = db.knowledgePoints.find((kp) => kp.tone === "weak");
+            if (weakKp) {
+              return (
+                <>
+                  <h3 className="mt-2 mb-1.5 text-[17px] leading-[1.4] font-bold text-ink">
+                    当前重点关注：「{weakKp.name}」（{weakKp.score} 分）
+                  </h3>
+                  <p className="m-0 text-[13.5px] leading-[1.65] text-muted">
+                    {weakKp.note || "建议结合右侧伴学智能体进行针对性巩固练习。"}
+                  </p>
+                </>
+              );
+            }
+            return (
+              <>
+                <h3 className="mt-2 mb-1.5 text-[17px] leading-[1.4] font-bold text-ink">
+                  随时向伴学智能体提问，开启你的学习记录。
+                </h3>
+                <p className="m-0 text-[13.5px] leading-[1.65] text-muted">
+                  完成学习计划或自适应测评后，这里会自动汇总你的薄弱点与学习洞察。
+                </p>
+              </>
+            );
+          })()}
 
           {/* High-frequency Quick Ask Input */}
           <form onSubmit={handleQuickAsk} className="mt-4 flex items-center gap-2">
@@ -400,7 +450,9 @@ export function TodayView({
             ))}
           </div>
           <p className="mt-3 mb-0 text-[12.5px] text-muted">
-            连续 5 天保持稳定节律，适合周六安排一次迁移测评。
+            {db.profile.streakDays > 0
+              ? `已连续学习 ${db.profile.streakDays} 天，继续保持专注节奏。`
+              : "开始今日专注计时后，这里将记录你的每日学习节律。"}
           </p>
         </div>
       </motion.section>

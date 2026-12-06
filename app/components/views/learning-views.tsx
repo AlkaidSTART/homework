@@ -31,18 +31,14 @@ export function DiagnosisView({
   overallMastery,
   onNavigate,
   onAskAgent,
-  onSubmitQuickCheck,
 }: {
   db: WorkspaceDatabase;
   overallMastery: number;
   onNavigate: (view: ViewId) => void;
   onAskAgent: (prompt: string) => void;
-  onSubmitQuickCheck: (answer: number) => Promise<void>;
+  onSubmitQuickCheck?: (answer: number) => Promise<void>;
 }) {
   const [filter, setFilter] = useState<"all" | "weak" | "growing" | "strong">("all");
-  const [selected, setSelected] = useState<number | null>(db.diagnosisCheck.answer);
-  const submitted = db.diagnosisCheck.submitted;
-  const correctAnswer = 1;
 
   const filteredPoints =
     filter === "all"
@@ -66,10 +62,21 @@ export function DiagnosisView({
             实时学情诊断 · 基于 {db.evidence.length} 条学习证据
           </div>
           <h1 className="m-0 text-[clamp(24px,2.6vw,32px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
-            基础概念已建立，实践迁移仍需补强。
+            {db.knowledgePoints.length > 0
+              ? "知识点掌握度与诊断证据总览。"
+              : "暂无诊断数据，开始学习后将自动生成学情画像。"}
           </h1>
           <p className="mt-1.5 mb-0 text-[13.5px] text-muted">
-            优先修复「依赖注入方式」和「Bean 生命周期」，再推进配置管理与 AOP 基础。
+            {(() => {
+              const weakNames = db.knowledgePoints
+                .filter((kp) => kp.tone === "weak")
+                .slice(0, 2)
+                .map((kp) => `「${kp.name}」`);
+              if (weakNames.length > 0) {
+                return `建议优先巩固 ${weakNames.join("和")}，结合练习与测评持续更新掌握度。`;
+              }
+              return "上传学习资料、制定学习计划或完成自适应测评后，这里会实时追踪各知识点掌握情况。";
+            })()}
           </p>
         </div>
 
@@ -122,6 +129,11 @@ export function DiagnosisView({
         </div>
 
         <div className="border-t border-[var(--line)]">
+          {filteredPoints.length === 0 && (
+            <div className="border-b border-[var(--line)] py-8 text-center text-[13px] text-muted">
+              当前筛选下暂无知识点记录，可通过学习计划或资料解析自动沉淀知识点。
+            </div>
+          )}
           {filteredPoints.map((point, index) => (
             <div
               key={point.id}
@@ -188,6 +200,11 @@ export function DiagnosisView({
           <span className="section-kicker">近期证据链</span>
           <h3 className="mt-1 mb-3 text-[15px] font-bold text-ink">系统如何得出结论</h3>
           <div className="flex flex-col gap-3">
+            {db.evidence.length === 0 && (
+              <p className="m-0 py-4 text-[12.5px] text-muted">
+                暂无诊断证据，完成学习任务或测评后将自动记录。
+              </p>
+            )}
             {db.evidence.slice(0, 4).map((item) => (
               <div key={item.id} className="flex items-start gap-2.5 text-[12.5px]">
                 <div className="min-w-0 flex-1">
@@ -207,68 +224,34 @@ export function DiagnosisView({
         <div className="rounded-[16px] border border-[var(--line-tint)] bg-surface-tint p-5">
           <div className="flex items-center justify-between">
             <span className="text-[11.5px] font-semibold text-emerald">
-              即时验证 · 答对立即提升掌握度
+              AI 诊断复核
             </span>
-            <span className="font-mono text-[11px] text-muted-light">QUICK CHECK</span>
+            <span className="font-mono text-[11px] text-muted-light">DIAGNOSIS</span>
           </div>
-          <p className="mt-2.5 mb-3.5 text-[15px] leading-[1.5] font-bold text-ink">
-            如果一个类必须依赖另一个 Bean 才能正常工作，下面哪种注入方式更合适？
+          <p className="mt-2.5 mb-2 text-[15px] leading-[1.5] font-bold text-ink">
+            {db.knowledgePoints.length > 0
+              ? "随时向伴学智能体发起一轮针对性诊断。"
+              : "还没有诊断记录？先向伴学智能体说明你的学习主题。"}
           </p>
-          <div className="grid grid-cols-2 gap-2">
-            {["字段注入", "构造器注入", "Setter 注入", "方法注入"].map((option, index) => {
-              const chosen = submitted ? db.diagnosisCheck.answer : selected;
-              const isSelected = chosen === index;
-              const isCorrect = submitted && index === correctAnswer;
-              const isWrong = submitted && chosen === index && index !== correctAnswer;
-              return (
-                <button
-                  key={option}
-                  className={`flex items-center gap-2 rounded-[10px] border px-3 py-2.5 text-left text-[13px] font-medium transition-colors ${
-                    isCorrect
-                      ? "border-[var(--line-tint)] bg-surface-tint font-semibold text-emerald"
-                      : isWrong
-                        ? "border-[var(--red-border)] bg-[var(--red-bg)] text-red"
-                        : isSelected
-                          ? "border-forest bg-forest text-white"
-                          : "border-line bg-paper text-ink-soft hover:border-line-strong"
-                  }`}
-                  type="button"
-                  onClick={() => !submitted && setSelected(index)}
-                  disabled={submitted}
-                >
-                  <span className="font-mono text-[11px] opacity-70">
-                    {String.fromCharCode(65 + index)}
-                  </span>
-                  <span>{option}</span>
-                </button>
-              );
-            })}
-          </div>
-          {submitted ? (
-            <div className={`answer-feedback ${db.diagnosisCheck.correct ? "success" : "review"}`}>
-              <Icon
-                name={db.diagnosisCheck.correct ? "checkCircle" : "lightbulb"}
-                size={17}
-              />
-              <div>
-                <strong>
-                  {db.diagnosisCheck.correct
-                    ? "判断正确，掌握度与置信度已同步提升。"
-                    : "还差一步：必需依赖优先使用构造器注入。"}
-                </strong>
-                <p>构造器会强制在对象创建时提供必需依赖，避免运行期出现空指针。</p>
-              </div>
-            </div>
-          ) : (
+          <p className="m-0 mb-4 text-[13px] leading-[1.6] text-muted">
+            智能体会结合你上传的资料和测评结果，动态定位薄弱环节并更新掌握度。
+          </p>
+          <div className="flex flex-wrap gap-2">
             <button
-              className="button primary compact mt-3.5"
+              className="button primary compact"
               type="button"
-              onClick={() => selected !== null && onSubmitQuickCheck(selected)}
-              disabled={selected === null}
+              onClick={() => onAskAgent("请根据我当前的学习情况，出 1 道快速诊断题")}
             >
-              提交并刷新诊断 <Icon name="arrowRight" size={14} />
+              向智能体发起诊断 <Icon name="arrowRight" size={14} />
             </button>
-          )}
+            <button
+              className="button secondary compact"
+              type="button"
+              onClick={() => onNavigate("assessment")}
+            >
+              前往模拟测评
+            </button>
+          </div>
         </div>
       </motion.section>
     </motion.div>
@@ -365,6 +348,46 @@ export function TutorView({
   const checked = db.tutor.understandingChecked;
 
   const highlightedLines = TUTOR_STEPS[activeStep]?.highlightLines ?? [];
+
+  if (!db.tutor.lessonTitle) {
+    return (
+      <motion.div
+        className="page-content"
+        variants={staggerContainer}
+        initial="hidden"
+        animate="show"
+      >
+        <motion.div
+          className="mx-auto mt-8 max-w-[640px] rounded-[18px] border border-line bg-paper p-8 text-center"
+          variants={staggerItem}
+        >
+          <div className="eyebrow">AI 互动精读</div>
+          <h1 className="mt-2 mb-2 text-[22px] font-bold text-ink">
+            暂无正在精读的课程主题
+          </h1>
+          <p className="mx-auto mb-5 max-w-[440px] text-[13.5px] leading-[1.6] text-muted">
+            请先在「资料库」上传学习资料、在「学习计划」生成路径，或直接向右侧伴学智能体提问你想深入理解的概念。
+          </p>
+          <div className="flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              className="button primary compact"
+              onClick={() => onNavigate("plan")}
+            >
+              制定学习计划 <Icon name="arrowRight" size={14} />
+            </button>
+            <button
+              type="button"
+              className="button secondary compact"
+              onClick={() => onAskAgent("请为我安排一节分步互动讲解课")}
+            >
+              <Icon name="sparkles" size={14} /> 让智能体开讲
+            </button>
+          </div>
+        </motion.div>
+      </motion.div>
+    );
+  }
 
   const copyCode = async () => {
     try {
@@ -787,7 +810,7 @@ export function LibraryView({
                       {doc.pages} · 覆盖 {doc.coverage}% · {doc.concepts.length} 考点
                     </small>
                   </div>
-                  {db.materials.length > 1 && (
+                  {db.materials.length > 0 && (
                     <button
                       type="button"
                       className="delete-task-btn opacity-0 group-hover:opacity-100"
@@ -937,7 +960,45 @@ export function AssessmentView({
     return () => window.clearInterval(timer);
   }, [completed]);
 
-  if (!question) return null;
+  if (!question) {
+    return (
+      <motion.div
+        className="mx-auto w-full max-w-[720px] px-7 pt-12 pb-16"
+        variants={staggerContainer}
+        initial="hidden"
+        animate="show"
+      >
+        <motion.div
+          className="rounded-[18px] border border-line bg-paper p-8 text-center"
+          variants={staggerItem}
+        >
+          <div className="eyebrow">自适应测评</div>
+          <h2 className="mt-2 mb-2 text-[22px] font-bold text-ink">
+            暂无可作答的测评题目
+          </h2>
+          <p className="mx-auto mb-5 max-w-[440px] text-[13.5px] leading-[1.6] text-muted">
+            请先在「资料库」上传学习资料或在「学习计划」中设定目标，也可以直接向右侧伴学智能体发起出题。
+          </p>
+          <div className="flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              className="button primary compact"
+              onClick={() => onNavigate("plan")}
+            >
+              前往学习计划 <Icon name="arrowRight" size={14} />
+            </button>
+            <button
+              type="button"
+              className="button secondary compact"
+              onClick={() => onAskAgent("请根据我当前的学习目标生成 3 道自适应测评题")}
+            >
+              <Icon name="sparkles" size={14} /> 让智能体出题
+            </button>
+          </div>
+        </motion.div>
+      </motion.div>
+    );
+  }
 
   const formatTime = (seconds: number) => {
     const minutes = Math.floor(seconds / 60)
@@ -1239,7 +1300,10 @@ export function ReportView({
   const lineD = coords
     .map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
     .join(" ");
-  const areaD = `${lineD} L ${coords[coords.length - 1]?.x.toFixed(1)} 200 L ${coords[0]?.x.toFixed(1)} 200 Z`;
+  const areaD =
+    coords.length > 0
+      ? `${lineD} L ${coords[coords.length - 1].x.toFixed(1)} 200 L ${coords[0].x.toFixed(1)} 200 Z`
+      : "";
   const activePoint = coords[hoveredIndex] ?? coords[defaultIdx];
 
   return (
@@ -1256,10 +1320,12 @@ export function ReportView({
       >
         <div>
           <div className="eyebrow">
-            第 49 周复盘 · 11月30日 – 12月6日
+            学习报告 · 实时统计
           </div>
           <h1 className="m-0 text-[clamp(26px,2.8vw,34px)] leading-[1.2] font-bold tracking-[-0.03em] text-ink">
-            你正在从「知道定义」走向「稳定判断」。
+            {report.overallMastery > 0
+              ? `当前综合掌握度 ${report.overallMastery}%，继续保持节奏。`
+              : "暂无学习数据，开始练习后将实时生成报告。"}
           </h1>
         </div>
         <button
@@ -1283,7 +1349,7 @@ export function ReportView({
             <small className="font-sans text-[13px] text-muted">h</small> {report.minutes}
             <small className="font-sans text-[13px] text-muted">m</small>
           </strong>
-          <span className="mt-1.5 block text-[11.5px] text-emerald">较上周 +38 分钟</span>
+          <span className="mt-1.5 block text-[11.5px] text-muted">累计专注时长</span>
         </div>
         <div className="lg:border-l lg:border-[var(--line)] lg:pl-6">
           <span className="text-[12px] text-muted">今日任务完成率</span>
@@ -1472,19 +1538,23 @@ export function ReportView({
 
         <div className="flex flex-col justify-between">
           <div>
-            <span className="text-[11.5px] font-semibold text-emerald">下周行动建议</span>
+            <span className="text-[11.5px] font-semibold text-emerald">下一步建议</span>
             <h3 className="mt-1.5 mb-2 text-[18px] leading-[1.35] font-bold text-ink">
-              把 Bean 生命周期补成下一块拼图。
+              {report.knowledgeComparison.length > 0
+                ? "针对薄弱知识点安排一次迁移测评。"
+                : "先制定学习计划或上传资料，开启第一轮诊断。"}
             </h3>
             <p className="m-0 text-[13px] leading-[1.65] text-muted">
-              IoC 容器已稳固，但 Bean 生命周期缺少代码验证证据。建议下周减少重复阅读，直接安排 2 次初始化小实验与 1 次间隔测评。
+              {report.knowledgeComparison.length > 0
+                ? "结合已有掌握度数据，建议优先对薄弱项进行变式练习，并让伴学智能体总结复盘。"
+                : "完成学习任务、资料解析或自适应测评后，这里会生成你的个性化复盘建议。"}
             </p>
           </div>
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button
               className="button primary compact"
               type="button"
-              onClick={() => onAskAgent("针对 Bean 生命周期给我出 2 道练习题")}
+              onClick={() => onAskAgent("根据我当前的学习情况，给我出 2 道针对性练习题")}
             >
               生成针对性练习 <Icon name="arrowRight" size={14} />
             </button>

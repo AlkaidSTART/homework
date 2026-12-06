@@ -19,7 +19,7 @@ import type {
 import { createSeedDatabase } from "./workspace-seed";
 
 const DB_NAME = "zhixueban_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORES = {
   meta: "meta",
@@ -73,8 +73,9 @@ function openDatabase(): Promise<IDBDatabase> {
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const request = window.indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
+      const tx = request.transaction;
       if (!db.objectStoreNames.contains(STORES.meta)) {
         db.createObjectStore(STORES.meta, { keyPath: "key" });
       }
@@ -92,6 +93,18 @@ function openDatabase(): Promise<IDBDatabase> {
       for (const storeName of collectionStores) {
         if (!db.objectStoreNames.contains(storeName)) {
           db.createObjectStore(storeName, { keyPath: "id" });
+        }
+      }
+
+      // Clear legacy mock seed data when upgrading from v1
+      if (event.oldVersion > 0 && event.oldVersion < 2 && tx) {
+        for (const storeName of WORKSPACE_STORES) {
+          if (db.objectStoreNames.contains(storeName)) {
+            tx.objectStore(storeName).clear();
+          }
+        }
+        if (db.objectStoreNames.contains(STORES.llmModels)) {
+          tx.objectStore(STORES.llmModels).delete("llm-gateway-default");
         }
       }
     };

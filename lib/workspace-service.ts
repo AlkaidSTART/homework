@@ -77,6 +77,7 @@ export async function submitDiagnosisQuickCheckInIDB(answer: number): Promise<{
   report: ReportData;
 }> {
   const { db } = await mutateWorkspaceDb((draft) => {
+    if (!DIAGNOSIS_QUICK_CHECK) return;
     const isCorrect = answer === DIAGNOSIS_QUICK_CHECK.correct;
     draft.diagnosisCheck = {
       submitted: true,
@@ -85,7 +86,7 @@ export async function submitDiagnosisQuickCheckInIDB(answer: number): Promise<{
     };
 
     const kp = draft.knowledgePoints.find(
-      (p) => p.id === DIAGNOSIS_QUICK_CHECK.knowledgePointId,
+      (p) => p.id === DIAGNOSIS_QUICK_CHECK!.knowledgePointId,
     );
     if (kp) {
       kp.score = Math.min(100, Math.max(20, kp.score + (isCorrect ? 6 : -2)));
@@ -94,19 +95,19 @@ export async function submitDiagnosisQuickCheckInIDB(answer: number): Promise<{
       kp.status = next.status;
       kp.tone = next.tone;
       kp.note = isCorrect
-        ? "快速检查已通过，构造器注入判断趋于稳定"
-        : "必需依赖场景仍有混淆，建议完成 Tutor 分步讲解";
+        ? "快速检查已通过"
+        : "该知识点仍有混淆，建议继续针对性练习";
     }
 
     draft.evidence.unshift({
       id: `ev-${Date.now()}`,
       knowledgePointId: DIAGNOSIS_QUICK_CHECK.knowledgePointId,
-      knowledgePointName: kp?.name ?? "依赖注入方式",
+      knowledgePointName: kp?.name ?? "当前知识点",
       timeLabel: `今天 ${formatNowTime()}`,
       summary: isCorrect ? "诊断快速检查通过" : "诊断快速检查待巩固",
       detail: isCorrect
-        ? "正确判断必需依赖应优先使用构造器注入，诊断置信度提升。"
-        : `选择了「${DIAGNOSIS_QUICK_CHECK.options[answer] ?? "未知"}」，混淆了必需依赖注入原则。`,
+        ? "快速检查判断正确，诊断置信度提升。"
+        : `选择了「${DIAGNOSIS_QUICK_CHECK.options[answer] ?? "未知"}」，仍需进一步巩固。`,
       outcome: isCorrect ? "pass" : "fail",
     });
   });
@@ -263,23 +264,33 @@ export async function completeAssessmentInIDB(
 }> {
   const elapsedSeconds = Math.max(1, Number(elapsedSecondsInput) || 60);
 
-  let score = 0;
-  const perQuestion = ASSESSMENT_QUESTIONS.map((q, index) => {
-    const chosen = answers[index];
-    const correct = chosen === q.correct;
-    if (correct) score += 1;
-    return { question: q, chosen, correct };
-  });
-
-  const masteryDelta =
-    score === ASSESSMENT_QUESTIONS.length ? 8 : score >= 2 ? 5 : 2;
+  let masteryDelta = 0;
 
   const { db } = await mutateWorkspaceDb((draft) => {
+    const questions =
+      draft.activeQuestions && draft.activeQuestions.length > 0
+        ? draft.activeQuestions
+        : ASSESSMENT_QUESTIONS;
+
+    if (questions.length === 0) {
+      return;
+    }
+
+    let score = 0;
+    const perQuestion = questions.map((q, index) => {
+      const chosen = answers[index];
+      const correct = chosen === q.correct;
+      if (correct) score += 1;
+      return { question: q, chosen, correct };
+    });
+
+    masteryDelta = score === questions.length ? 8 : score >= 2 ? 5 : 2;
+
     const record = {
       id: `asm-${Date.now()}`,
       completedAt: `今天 ${formatNowTime()}`,
       score,
-      total: ASSESSMENT_QUESTIONS.length,
+      total: questions.length,
       elapsedSeconds,
       masteryDelta,
     };
@@ -303,17 +314,18 @@ export async function completeAssessmentInIDB(
       todayExam.completed = true;
     }
 
+    const primaryKp = draft.knowledgePoints[0];
     draft.evidence.unshift({
       id: `ev-${Date.now()}`,
-      knowledgePointId: "kp-di",
-      knowledgePointName: "依赖注入方式",
+      knowledgePointId: primaryKp?.id ?? "general",
+      knowledgePointName: primaryKp?.name ?? "综合测评",
       timeLabel: `今天 ${formatNowTime()}`,
-      summary: `自适应测评 ${score}/${ASSESSMENT_QUESTIONS.length} 正确`,
+      summary: `自适应测评 ${score}/${questions.length} 正确`,
       detail:
-        score === ASSESSMENT_QUESTIONS.length
-          ? "概念判断、场景选择与代码阅读全部通过，掌握度显著提升。"
+        score === questions.length
+          ? "测评题目全部通过，掌握度显著提升。"
           : "已识别薄弱场景并关联错因，系统已生成下一步复习建议。",
-      outcome: score >= 2 ? "pass" : "fail",
+      outcome: score >= Math.ceil(questions.length / 2) ? "pass" : "fail",
     });
 
     draft.profile.todayFocusMinutes += Math.max(2, Math.round(elapsedSeconds / 60));
@@ -321,7 +333,7 @@ export async function completeAssessmentInIDB(
     draft.auditEvents.unshift({
       id: `aud-${Date.now()}`,
       action: "assessment.completed",
-      detail: `提交自适应测评（${score}/${ASSESSMENT_QUESTIONS.length}），掌握度 +${masteryDelta}`,
+      detail: `提交自适应测评（${score}/${questions.length}），掌握度 +${masteryDelta}`,
       ruleVersion: "mastery-model-v1.2",
       createdAt: new Date().toISOString(),
     });

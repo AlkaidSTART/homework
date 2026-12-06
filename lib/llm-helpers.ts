@@ -6,30 +6,13 @@ import type {
 } from "./llm-types";
 
 export function createSeedLLMStore(): LLMStoreData {
-  const now = new Date().toISOString();
   return {
     settings: {
       mode: "agent-with-fallback",
       activeModelId: null,
       fallbackModelId: null,
     },
-    models: [
-      {
-        id: "llm-gateway-default",
-        name: "Vercel AI Gateway（默认示例）",
-        provider: "gateway",
-        modelId: "openai/gpt-4.1-mini",
-        apiKey: "",
-        baseURL: "",
-        temperature: 0.7,
-        maxOutputTokens: 2048,
-        systemPrompt: "",
-        enabled: false,
-        lastTestStatus: "idle",
-        createdAt: now,
-        updatedAt: now,
-      },
-    ],
+    models: [],
   };
 }
 
