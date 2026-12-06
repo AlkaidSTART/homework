@@ -774,6 +774,8 @@ export function LibraryView({
   onAskAgent,
   onUploadMaterials,
   onDeleteMaterial,
+  onReanalyzeMaterial,
+  reanalyzingMaterialId,
 }: {
   db: WorkspaceDatabase;
   initialSelectedId?: string;
@@ -781,6 +783,8 @@ export function LibraryView({
   onAskAgent: (prompt: string) => void;
   onUploadMaterials: (files: FileList | File[]) => Promise<void>;
   onDeleteMaterial: (id: string) => Promise<void>;
+  onReanalyzeMaterial?: (id: string) => Promise<void>;
+  reanalyzingMaterialId?: string | null;
 }) {
   const storeSelectedId = useUIStore((s) => s.selectedMaterialId);
   const setSelectedId = useUIStore((s) => s.setSelectedMaterialId);
@@ -956,18 +960,43 @@ export function LibraryView({
             <>
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--line)] pb-5">
                 <div>
-                  <span className="section-kicker">
-                    {selectedDocument.format} · {selectedDocument.size} · {selectedDocument.pages}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="section-kicker">
+                      {selectedDocument.format} · {selectedDocument.size} · {selectedDocument.pages}
+                    </span>
+                    {selectedDocument.difficulty && (
+                      <span className="rounded-full border border-line bg-surface-subtle px-2 py-0.5 text-[11px] text-muted">
+                        难度：{selectedDocument.difficulty}
+                      </span>
+                    )}
+                  </div>
                   <h2 className="mt-1 mb-0 text-[22px] font-bold tracking-[-0.02em] text-ink">
                     {selectedDocument.name}
                   </h2>
+                  {selectedDocument.summary && (
+                    <p className="mt-2 mb-0 max-w-[600px] text-[13px] leading-[1.6] text-muted">
+                      {selectedDocument.summary}
+                    </p>
+                  )}
                 </div>
-                <div className="text-right">
-                  <span className="block text-[11px] text-muted-light">大纲覆盖率</span>
-                  <strong className="font-serif text-[26px] leading-none font-normal text-emerald">
-                    {selectedDocument.coverage}%
-                  </strong>
+                <div className="flex items-center gap-4">
+                  {onReanalyzeMaterial && (
+                    <button
+                      type="button"
+                      className="button secondary compact"
+                      disabled={reanalyzingMaterialId === selectedDocument.id}
+                      onClick={() => void onReanalyzeMaterial(selectedDocument.id)}
+                    >
+                      <Icon name="refresh" size={13} />{" "}
+                      {reanalyzingMaterialId === selectedDocument.id ? "索引中…" : "重新索引"}
+                    </button>
+                  )}
+                  <div className="text-right">
+                    <span className="block text-[11px] text-muted-light">大纲覆盖率</span>
+                    <strong className="font-serif text-[26px] leading-none font-normal text-emerald">
+                      {selectedDocument.coverage}%
+                    </strong>
+                  </div>
                 </div>
               </div>
 
@@ -1049,6 +1078,10 @@ export function AssessmentView({
   onNavigate,
   onAskAgent,
   onCompleteAssessment,
+  onGenerateAssessment,
+  assessmentGenerating,
+  assessmentFocusSummary,
+  assessmentModelLabel,
 }: {
   questions: AssessmentQuestion[];
   onNavigate: (view: ViewId) => void;
@@ -1057,6 +1090,10 @@ export function AssessmentView({
     answers: number[],
     elapsedSeconds: number,
   ) => Promise<{ masteryDelta: number } | null>;
+  onGenerateAssessment?: (count?: number, focusKnowledgePointId?: string) => Promise<void>;
+  assessmentGenerating?: boolean;
+  assessmentFocusSummary?: string | null;
+  assessmentModelLabel?: string | null;
 }) {
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
@@ -1167,7 +1204,7 @@ export function AssessmentView({
       animate="show"
     >
       {/* Focused Distraction-Free Exam Header */}
-      <div className="flex items-center justify-between text-[12.5px] text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted">
         <div className="flex items-center gap-2.5">
           <span className="font-mono font-semibold text-accent">
             {completed
@@ -1176,8 +1213,27 @@ export function AssessmentView({
           </span>
           <span>·</span>
           <span>依赖注入自适应测评</span>
+          {assessmentModelLabel && (
+            <span className="rounded-full border border-[var(--line-tint)] bg-surface-tint px-2 py-0.5 text-[11px] text-emerald">
+              {assessmentModelLabel}
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
+          {onGenerateAssessment && (
+            <button
+              type="button"
+              className="button secondary compact"
+              disabled={assessmentGenerating}
+              onClick={async () => {
+                await onGenerateAssessment(3);
+                restart();
+              }}
+            >
+              <Icon name="sparkles" size={13} />{" "}
+              {assessmentGenerating ? "组卷中…" : "AI 自适应出题"}
+            </button>
+          )}
           {!completed && (
             <button
               type="button"
@@ -1196,6 +1252,13 @@ export function AssessmentView({
           </span>
         </div>
       </div>
+
+      {assessmentFocusSummary && (
+        <div className="mt-3 rounded-[12px] border border-[var(--line-tint)] bg-surface-tint px-3.5 py-2.5 text-[12.5px] leading-[1.6] text-ink-soft">
+          <strong className="mr-1.5 text-emerald">本次组卷策略：</strong>
+          {assessmentFocusSummary}
+        </div>
+      )}
 
       {/* Ultra-slim Progress Bar */}
       <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-surface-hover">
@@ -1395,9 +1458,15 @@ export interface ReportData {
 export function ReportView({
   report,
   onAskAgent,
+  reportInsights,
+  reportAnalyzing,
+  onGenerateReportInsights,
 }: {
   report: ReportData;
   onAskAgent: (prompt: string) => void;
+  reportInsights?: { data: ReportInsightsOutput; modelLabel: string } | null;
+  reportAnalyzing?: boolean;
+  onGenerateReportInsights?: () => Promise<void>;
 }) {
   const defaultIdx = Math.max(
     0,
@@ -1445,14 +1514,72 @@ export function ReportView({
               : "暂无学习数据，开始练习后将实时生成报告。"}
           </h1>
         </div>
-        <button
-          className="button primary compact"
-          type="button"
-          onClick={() => onAskAgent("请帮我总结本周学习报告，并给出下周建议")}
-        >
-          <Icon name="sparkles" size={14} /> 让 AI 深度解读
-        </button>
+        <div className="flex items-center gap-2">
+          {onGenerateReportInsights && (
+            <button
+              className="button primary compact"
+              type="button"
+              disabled={reportAnalyzing}
+              onClick={() => void onGenerateReportInsights()}
+            >
+              <Icon name="sparkles" size={14} />{" "}
+              {reportAnalyzing ? "解读中…" : "AI 周报深度解读"}
+            </button>
+          )}
+          <button
+            className="button secondary compact"
+            type="button"
+            onClick={() => onAskAgent("请帮我总结本周学习报告，并给出下周建议")}
+          >
+            <Icon name="message" size={14} /> 伴学追问
+          </button>
+        </div>
       </motion.header>
+
+      {reportInsights && (
+        <motion.section
+          className="mt-6 rounded-[16px] border border-[var(--line-tint)] bg-surface-tint p-5"
+          variants={staggerItem}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-emerald">
+              <Icon name="sparkles" size={13} /> 周报结构化解读 · {reportInsights.modelLabel}
+            </span>
+            <span className="rounded-full border border-[var(--line-tint)] bg-paper px-2.5 py-0.5 text-[11px] font-medium text-emerald">
+              趋势：{reportInsights.data.masteryTrend}
+            </span>
+          </div>
+          <p className="mt-2 mb-3 text-[14px] leading-[1.6] font-medium text-ink">
+            {reportInsights.data.periodSummary}
+          </p>
+          <div className="grid gap-3 text-[12.5px] leading-[1.6] md:grid-cols-2">
+            <div className="rounded-[12px] border border-line bg-paper p-3.5">
+              <span className="font-semibold text-emerald">本周亮点</span>
+              <p className="mt-1 mb-0 text-ink-soft">{reportInsights.data.keyWin}</p>
+            </div>
+            <div className="rounded-[12px] border border-line bg-paper p-3.5">
+              <span className="font-semibold text-orange">风险预警</span>
+              <p className="mt-1 mb-0 text-ink-soft">{reportInsights.data.riskAlert}</p>
+            </div>
+          </div>
+          <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+            {reportInsights.data.nextWeekFocus.map((item, idx) => (
+              <div
+                key={`${item.topic}-${idx}`}
+                className="rounded-[12px] border border-line bg-paper p-3 text-[12.5px]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-ink">{item.topic}</strong>
+                  <span className="font-mono text-[11px] text-emerald">
+                    {item.suggestedMinutes}m
+                  </span>
+                </div>
+                <p className="mt-1 mb-0 text-muted">{item.goal}</p>
+              </div>
+            ))}
+          </div>
+        </motion.section>
+      )}
 
       {/* Pure Editorial Metrics Band — Hairline Divided, Zero Cards */}
       <motion.section

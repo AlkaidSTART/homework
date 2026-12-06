@@ -115,7 +115,7 @@ export async function POST(request: Request) {
         body: ruleReply.body,
         citation: ruleReply.citation,
         citationMaterialId: ruleReply.citationMaterialId,
-        modelLabel: ruleReply.modelLabel,
+        modelLabel: "内置伴学智能体",
         followUpPrompts: ["再举一个例子", "出一道 1 分钟自测题"],
       };
     }

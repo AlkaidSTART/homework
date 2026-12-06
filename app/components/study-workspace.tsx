@@ -91,6 +91,23 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   const markAllNotificationsRead = useWorkspaceStore((s) => s.markAllNotificationsRead);
   const saveSettings = useWorkspaceStore((s) => s.saveSettings);
   const resetWorkspace = useWorkspaceStore((s) => s.resetWorkspace);
+  const diagnosisAnalysis = useWorkspaceStore((s) => s.diagnosisAnalysis);
+  const diagnosisAnalyzing = useWorkspaceStore((s) => s.diagnosisAnalyzing);
+  const runDiagnosisAnalysis = useWorkspaceStore((s) => s.runDiagnosisAnalysis);
+  const reportInsights = useWorkspaceStore((s) => s.reportInsights);
+  const reportAnalyzing = useWorkspaceStore((s) => s.reportAnalyzing);
+  const generateReportInsights = useWorkspaceStore((s) => s.generateReportInsights);
+  const tutorHint = useWorkspaceStore((s) => s.tutorHint);
+  const tutorHintLoading = useWorkspaceStore((s) => s.tutorHintLoading);
+  const requestTutorHint = useWorkspaceStore((s) => s.requestTutorHint);
+  const assessmentGenerating = useWorkspaceStore((s) => s.assessmentGenerating);
+  const assessmentFocusSummary = useWorkspaceStore((s) => s.assessmentFocusSummary);
+  const assessmentModelLabel = useWorkspaceStore((s) => s.assessmentModelLabel);
+  const generateAdaptiveAssessment = useWorkspaceStore((s) => s.generateAdaptiveAssessment);
+  const reanalyzingMaterialId = useWorkspaceStore((s) => s.reanalyzingMaterialId);
+  const reanalyzeMaterial = useWorkspaceStore((s) => s.reanalyzeMaterial);
+  const replanningPlanId = useWorkspaceStore((s) => s.replanningPlanId);
+  const replanStudyPlan = useWorkspaceStore((s) => s.replanStudyPlan);
 
   const isHumanVerified =
     Boolean(humanAuthToken) && typeof humanAuthExpiresAt === "number";
@@ -579,6 +596,8 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                   onTogglePlanTask={toggleStudyPlanTask}
                   onSyncStageToToday={syncPlanStageToToday}
                   onDeleteStudyPlan={deleteStudyPlan}
+                  onReplanStudyPlan={replanStudyPlan}
+                  replanningPlanId={replanningPlanId}
                 />
               )}
               {activeView === "diagnosis" && (
@@ -588,6 +607,9 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                   onNavigate={handleNavigate}
                   onAskAgent={askAgent}
                   onSubmitQuickCheck={submitQuickCheck}
+                  diagnosisAnalysis={diagnosisAnalysis}
+                  diagnosisAnalyzing={diagnosisAnalyzing}
+                  onRunDiagnosisAnalysis={runDiagnosisAnalysis}
                 />
               )}
               {activeView === "tutor" && (
@@ -598,6 +620,9 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                   onAskAgent={askAgent}
                   onSubmitTutorCheck={submitTutorCheck}
                   onQueueReview={queueTutorReview}
+                  tutorHint={tutorHint}
+                  tutorHintLoading={tutorHintLoading}
+                  onRequestTutorHint={requestTutorHint}
                 />
               )}
               {activeView === "library" && (
@@ -608,6 +633,8 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                   onAskAgent={askAgent}
                   onUploadMaterials={uploadMaterials}
                   onDeleteMaterial={deleteMaterial}
+                  onReanalyzeMaterial={reanalyzeMaterial}
+                  reanalyzingMaterialId={reanalyzingMaterialId}
                 />
               )}
               {activeView === "assessment" && (
@@ -616,10 +643,20 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
                   onNavigate={handleNavigate}
                   onAskAgent={askAgent}
                   onCompleteAssessment={completeAssessment}
+                  onGenerateAssessment={generateAdaptiveAssessment}
+                  assessmentGenerating={assessmentGenerating}
+                  assessmentFocusSummary={assessmentFocusSummary}
+                  assessmentModelLabel={assessmentModelLabel}
                 />
               )}
               {activeView === "report" && report && (
-                <ReportView report={report} onAskAgent={askAgent} />
+                <ReportView
+                  report={report}
+                  onAskAgent={askAgent}
+                  reportInsights={reportInsights}
+                  reportAnalyzing={reportAnalyzing}
+                  onGenerateReportInsights={generateReportInsights}
+                />
               )}
               {activeView === "user" && (
                 <UserCenterView
