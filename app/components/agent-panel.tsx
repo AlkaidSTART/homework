@@ -11,8 +11,9 @@ import {
   useState,
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { MAXKB_CHAT_URL } from "@/lib/maxkb";
 import type { AgentMessage, ViewId } from "@/lib/types";
-import { DEFAULT_AGENT_PANEL_WIDTH, MIN_AGENT_PANEL_WIDTH } from "@/store";
+import { DEFAULT_AGENT_PANEL_WIDTH } from "@/store";
 import { EASE_EDITORIAL, SPRING_SNAPPY } from "./motion-primitives";
 import { Icon } from "./ui-icon";
 
@@ -37,8 +38,6 @@ const VIEW_CONTEXT_TITLE: Record<ViewId, string> = {
   report: "第 49 周复盘",
   user: "用户中心",
 };
-
-const MAXKB_EMBED_URL = process.env.NEXT_PUBLIC_MAXKB_URL?.trim() || "";
 
 function isCodeLikeBlock(block: string): boolean {
   const trimmed = block.trim();
@@ -160,6 +159,7 @@ export function AgentPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [iframeTick, setIframeTick] = useState(0);
+  const [iframeLoading, setIframeLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -279,7 +279,7 @@ export function AgentPanel({
       </AnimatePresence>
 
       <aside
-        className={`fixed top-0 right-0 z-[35] h-dvh w-[min(416px,100vw)] min-w-0 overflow-hidden bg-paper transition-[transform,border-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:relative md:top-auto md:right-auto md:z-[15] md:w-full md:translate-x-0 ${
+        className={`fixed top-0 right-0 z-[35] h-dvh w-[min(580px,100vw)] min-w-0 overflow-hidden bg-paper transition-[transform,border-color,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:relative md:top-auto md:right-auto md:z-[15] md:w-full md:translate-x-0 ${
           isDragging ? "!transition-none" : ""
         } ${
           isUnlocked
@@ -307,10 +307,7 @@ export function AgentPanel({
         )}
 
         {isUnlocked && (
-          <div
-            className="flex h-full w-full min-w-0 flex-col bg-paper"
-            style={{ minWidth: `${MIN_AGENT_PANEL_WIDTH}px` }}
-          >
+          <div className="flex h-full w-full min-w-0 flex-col bg-paper">
             {/* Single-row calm header aligned to 56px */}
             <header className="surface-glass flex h-14 flex-[0_0_56px] items-center justify-between gap-3 border-b border-line px-5">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -329,9 +326,9 @@ export function AgentPanel({
                 </motion.span>
                 <div className="flex min-w-0 items-baseline gap-2">
                   <strong className="flex-none text-[14px] font-semibold text-ink">
-                    伴学助手
+                    {MAXKB_CHAT_URL ? "MaxKB 伴学" : "伴学助手"}
                   </strong>
-                  <span className="truncate text-[12px] text-muted">{contextTitle}</span>
+                  <span className="truncate text-[12px] text-muted">{MAXKB_CHAT_URL ? "个性化学习智能体" : contextTitle}</span>
                 </div>
               </div>
 
@@ -374,18 +371,31 @@ export function AgentPanel({
                       transition={{ duration: 0.16 }}
                       className="absolute top-[38px] right-0 z-30 min-w-[176px] rounded-[12px] border border-line-strong bg-paper p-[5px] shadow-md"
                     >
-                      {MAXKB_EMBED_URL ? (
-                        <button
-                          type="button"
+                      {MAXKB_CHAT_URL ? (
+                        <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="flex w-full items-center gap-2 rounded-[9px] border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-surface-tint hover:text-ink"
+                            onClick={() => {
+                              setIframeLoading(true);
+                              setIframeTick((tick) => tick + 1);
+                              setMenuOpen(false);
+                            }}
+                          >
+                            <Icon name="refresh" size={14} /> 刷新 MaxKB 会话
+                          </button>
+                          <a
+                          href={MAXKB_CHAT_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           role="menuitem"
-                          className="flex w-full items-center gap-2 rounded-[9px] border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-surface-tint hover:text-ink"
-                          onClick={() => {
-                            setIframeTick((tick) => tick + 1);
-                            setMenuOpen(false);
-                          }}
+                          className="flex w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[12.5px] text-ink-soft transition-colors duration-150 hover:bg-surface-tint hover:text-ink"
+                          onClick={() => setMenuOpen(false)}
                         >
-                          <Icon name="refresh" size={14} /> 刷新 MaxKB 会话
-                        </button>
+                          <Icon name="external" size={14} /> 在新窗口打开
+                        </a>
+                        </>
                       ) : (
                         <>
                           <Link
@@ -440,14 +450,26 @@ export function AgentPanel({
               </div>
             </header>
 
-            {MAXKB_EMBED_URL ? (
-              <iframe
-                key={iframeTick}
-                src={MAXKB_EMBED_URL}
-                title="MaxKB 伴学智能体"
-                className="min-h-0 w-full flex-1 border-0 bg-paper"
-                allow="microphone; clipboard-write"
-              />
+            {MAXKB_CHAT_URL ? (
+              <div className="relative min-h-0 w-full flex-1 overflow-hidden bg-paper">
+                {iframeLoading && (
+                  <div className="absolute inset-0 z-10 grid place-items-center bg-paper">
+                    <div className="flex flex-col items-center gap-3 text-center">
+                      <span className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-emerald" />
+                      <p className="m-0 text-[12.5px] text-muted">正在连接 MaxKB 智能体…</p>
+                    </div>
+                  </div>
+                )}
+                <iframe
+                  key={iframeTick}
+                  src={MAXKB_CHAT_URL}
+                  title="MaxKB 伴学智能体"
+                  className="h-full w-full border-0 bg-paper"
+                  allow="microphone; clipboard-write"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  onLoad={() => setIframeLoading(false)}
+                />
+              </div>
             ) : (
               <>
                 {/* Spacious, airy messages viewport */}

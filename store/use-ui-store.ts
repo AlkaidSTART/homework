@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+import { MAXKB_ENABLED } from "@/lib/maxkb";
 import type { ViewId } from "@/lib/types";
 
 const VALID_VIEWS: ReadonlySet<string> = new Set<ViewId>([
@@ -20,8 +21,8 @@ const noopStorage: StateStorage = {
   removeItem: () => {},
 };
 
-export const DEFAULT_AGENT_PANEL_WIDTH = 416;
-export const MIN_AGENT_PANEL_WIDTH = 340;
+export const DEFAULT_AGENT_PANEL_WIDTH = MAXKB_ENABLED ? 580 : 416;
+export const MIN_AGENT_PANEL_WIDTH = MAXKB_ENABLED ? 500 : 340;
 export const MAX_AGENT_PANEL_WIDTH = 580;
 
 function clampAgentPanelWidth(width: unknown): number {

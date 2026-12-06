@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
+import { MAXKB_CHAT_URL } from "@/lib/maxkb";
 import { getViewByPathname, NAV_GROUPS, ROUTE_BY_ID } from "@/lib/routes";
 import type { ViewId } from "@/lib/types";
 import { useUIStore, useWorkspaceStore } from "@/store";
@@ -93,7 +94,9 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
 
   const isHumanVerified =
     Boolean(humanAuthToken) && typeof humanAuthExpiresAt === "number";
-  const effectiveAgentPanelOpen = agentPanelOpen && isHumanVerified;
+  // MaxKB does not call this project's protected LLM API, so it needs no human challenge.
+  const isAgentAccessible = Boolean(MAXKB_CHAT_URL) || isHumanVerified;
+  const effectiveAgentPanelOpen = agentPanelOpen && isAgentAccessible;
 
   useEffect(() => {
     if (!humanAuthToken || typeof humanAuthExpiresAt !== "number") return;
@@ -182,6 +185,10 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
       cancelHumanVerification();
       return;
     }
+    if (MAXKB_CHAT_URL) {
+      setAgentPanelOpen(true);
+      return;
+    }
     const { humanAuthToken: token, humanAuthExpiresAt: expiresAt } =
       useWorkspaceStore.getState();
     const valid =
@@ -217,6 +224,10 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
   }, [toggleCommandPalette, handleToggleAgentPanel, closeAllOverlays]);
 
   const askAgent = (prompt: string) => {
+    if (MAXKB_CHAT_URL) {
+      setAgentPanelOpen(true);
+      return;
+    }
     const { humanAuthToken: token, humanAuthExpiresAt: expiresAt } =
       useWorkspaceStore.getState();
     const valid =
@@ -634,7 +645,7 @@ export default function StudyWorkspace({ initialView }: { initialView?: ViewId }
         currentView={activeView}
         messages={db.messages}
         isStreaming={isStreaming}
-        isHumanVerified={isHumanVerified}
+        isHumanVerified={isAgentAccessible}
         onSend={(message) => void sendChatMessage(message, activeView)}
         onFeedback={(messageId, feedback) => void submitChatFeedback(messageId, feedback)}
         onClear={() => void clearChat()}
