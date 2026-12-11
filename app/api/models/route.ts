@@ -1,5 +1,11 @@
 import { NextResponse, connection } from "next/server";
-import { mutateLLMStore, readLLMStore, toPublicLLMStore } from "@/lib/llm-store";
+import {
+  hasConfiguredLLMApi,
+  isModelApiConfigured,
+  mutateLLMStore,
+  readLLMStore,
+  toPublicLLMStore,
+} from "@/lib/llm-store";
 import { LLM_PROVIDER_META, type LLMModelConfig } from "@/lib/llm-types";
 import {
   formatZodError,
@@ -53,7 +59,10 @@ export async function POST(request: Request) {
 
     const { data } = await mutateLLMStore((draft) => {
       draft.models.unshift(created);
-      if (created.enabled && (body.setAsActive || !draft.settings.activeModelId)) {
+      if (
+        isModelApiConfigured(created) &&
+        (body.setAsActive || !draft.settings.activeModelId)
+      ) {
         draft.settings.activeModelId = created.id;
       }
     });
@@ -85,6 +94,12 @@ export async function PATCH(request: Request) {
 
     const { data, result } = await mutateLLMStore((draft) => {
       if (body.mode !== undefined) {
+        if (body.mode === "llm" && !hasConfiguredLLMApi(draft)) {
+          return {
+            error: "请先配置并启用至少一个可用的大模型 API，再切换至大模型模式",
+            status: 400 as const,
+          };
+        }
         draft.settings.mode = body.mode;
       }
 

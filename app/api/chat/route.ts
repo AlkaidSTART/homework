@@ -1,7 +1,11 @@
 import { NextResponse, connection } from "next/server";
 import { generateContextualReply } from "@/lib/agent-engine";
 import { extractHumanTokenFromRequest, verifyHumanToken } from "@/lib/human-auth";
-import { readLLMStore, resolveCandidateModels } from "@/lib/llm-store";
+import {
+  readLLMStore,
+  resolveCandidateModels,
+  resolveEffectiveRoutingMode,
+} from "@/lib/llm-store";
 import type { LLMStoreData } from "@/lib/llm-types";
 import {
   ChatFeedbackPatchSchema,
@@ -70,11 +74,9 @@ export async function POST(request: Request) {
       createdAt: time,
     };
 
+    const effectiveMode = resolveEffectiveRoutingMode(llmStore);
     const candidates = resolveCandidateModels(llmStore);
-    const shouldTryLLM =
-      candidates.length > 0 &&
-      (llmStore.settings.mode === "llm-first" ||
-        (body.preferLLM && llmStore.settings.mode !== "agent-only"));
+    const shouldTryLLM = effectiveMode === "llm" && candidates.length > 0;
 
     let generated: {
       body: string;

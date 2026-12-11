@@ -1,7 +1,11 @@
 "use client";
 
 import { mutateLLMStoreDb, readLLMStoreDb } from "./indexeddb";
-import { toPublicLLMStore } from "./llm-helpers";
+import {
+  hasConfiguredLLMApi,
+  isModelApiConfigured,
+  toPublicLLMStore,
+} from "./llm-helpers";
 import {
   LLM_PROVIDER_META,
   type LLMModelConfig,
@@ -20,11 +24,7 @@ const VALID_PROVIDERS = new Set<LLMProviderType>([
   "google",
 ]);
 
-const VALID_MODES = new Set<LLMRoutingMode>([
-  "llm-first",
-  "agent-with-fallback",
-  "agent-only",
-]);
+const VALID_MODES = new Set<LLMRoutingMode>(["llm", "agent"]);
 
 export async function loadLLMStorePublic(): Promise<LLMStorePublicPayload> {
   const data = await readLLMStoreDb();
@@ -97,7 +97,10 @@ export async function createLLMModelInIDB(
 
   const { data } = await mutateLLMStoreDb((draft) => {
     draft.models.unshift(created);
-    if (created.enabled && (body.setAsActive || !draft.settings.activeModelId)) {
+    if (
+      isModelApiConfigured(created) &&
+      (body.setAsActive || !draft.settings.activeModelId)
+    ) {
       draft.settings.activeModelId = created.id;
     }
   });
@@ -189,13 +192,25 @@ export async function updateLLMModelInIDB(
       target.enabled = body.enabled;
       if (!body.enabled) {
         if (draft.settings.activeModelId === target.id) {
-          const replacement = draft.models.find((m) => m.id !== target.id && m.enabled);
+          const replacement = draft.models.find(
+            (m) => m.id !== target.id && isModelApiConfigured(m),
+          );
           draft.settings.activeModelId = replacement?.id ?? null;
         }
         if (draft.settings.fallbackModelId === target.id) {
           draft.settings.fallbackModelId = null;
         }
       }
+    }
+
+    if (
+      draft.settings.activeModelId === target.id &&
+      !isModelApiConfigured(target)
+    ) {
+      const replacement = draft.models.find(
+        (m) => m.id !== target.id && isModelApiConfigured(m),
+      );
+      draft.settings.activeModelId = replacement?.id ?? null;
     }
 
     target.updatedAt = new Date().toISOString();
@@ -222,7 +237,7 @@ export async function deleteLLMModelInIDB(
     draft.models.splice(idx, 1);
 
     if (draft.settings.activeModelId === id) {
-      const replacement = draft.models.find((m) => m.enabled);
+      const replacement = draft.models.find((m) => isModelApiConfigured(m));
       draft.settings.activeModelId = replacement?.id ?? null;
     }
     if (draft.settings.fallbackModelId === id) {
@@ -246,7 +261,12 @@ export async function updateLLMRoutingInIDB(
   const { data, result } = await mutateLLMStoreDb((draft) => {
     if (patch.mode !== undefined) {
       if (!VALID_MODES.has(patch.mode)) {
-        return { error: "无效的调度策略" };
+        return { error: "无效的运行模式" };
+      }
+      if (patch.mode === "llm" && !hasConfiguredLLMApi(draft)) {
+        return {
+          error: "请先配置并启用至少一个可用的大模型 API，再切换至大模型模式",
+        };
       }
       draft.settings.mode = patch.mode;
     }

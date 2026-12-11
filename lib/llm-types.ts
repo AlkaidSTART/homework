@@ -5,7 +5,7 @@ export type LLMProviderType =
   | "anthropic"
   | "google";
 
-export type LLMRoutingMode = "llm-first" | "agent-with-fallback" | "agent-only";
+export type LLMRoutingMode = "llm" | "agent";
 
 export interface LLMModelConfig {
   id: string;

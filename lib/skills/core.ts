@@ -1,7 +1,11 @@
 import { generateText, Output } from "ai";
 import type { z } from "zod";
 import { createLanguageModel } from "@/lib/llm-provider";
-import { readLLMStore, resolveCandidateModels } from "@/lib/llm-store";
+import {
+  readLLMStore,
+  resolveCandidateModels,
+  resolveEffectiveRoutingMode,
+} from "@/lib/llm-store";
 import type { LLMStoreData } from "@/lib/llm-types";
 
 export interface StructuredSkill<TInput, TOutput> {
@@ -75,9 +79,9 @@ export async function executeStructuredSkill<TInput, TOutput>(
   options: SkillExecutionOptions = {},
 ): Promise<SkillExecutionResult<TOutput>> {
   const llmStore = options.llmStore ?? (await readLLMStore());
+  const effectiveMode = resolveEffectiveRoutingMode(llmStore);
   const candidates = resolveCandidateModels(llmStore);
-  const shouldTryLLM =
-    candidates.length > 0 && llmStore.settings.mode !== "agent-only";
+  const shouldTryLLM = effectiveMode === "llm" && candidates.length > 0;
 
   if (shouldTryLLM) {
     const prompt = skill.buildPrompt(input);

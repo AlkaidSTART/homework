@@ -14,6 +14,7 @@ import {
   type LLMRoutingSettings,
   type LLMStorePublicPayload,
 } from "@/lib/llm-types";
+import { hasConfiguredLLMApi } from "@/lib/llm-helpers";
 import {
   createLLMModelInIDB,
   deleteLLMModelInIDB,
@@ -36,21 +37,15 @@ const ROUTING_MODE_OPTIONS: {
   icon: IconName;
 }[] = [
   {
-    id: "llm-first",
-    label: "大模型优先",
-    description: "优先调用主模型，异常自动回退备用或智能体",
-    icon: "zap",
-  },
-  {
-    id: "agent-with-fallback",
-    label: "智能体优先",
-    description: "日常由内置智能体驱动，按需切换外部大模型",
+    id: "llm",
+    label: "大模型模式",
+    description: "可使用平台大模型能力与内置智能体协同，模型异常时自动回退智能体",
     icon: "sparkles",
   },
   {
-    id: "agent-only",
-    label: "仅内置智能体",
-    description: "纯离线运行，不发起外部大模型网络请求",
+    id: "agent",
+    label: "智能体模式",
+    description: "仅使用内置智能体处理问答、诊断与计划，不调用外部大模型 API",
     icon: "lock",
   },
 ];
@@ -156,7 +151,7 @@ export function ModelsConfigPage({
   const [settings, setSettings] = useState<LLMRoutingSettings>(
     () =>
       initialData?.settings ?? {
-        mode: "agent-with-fallback",
+        mode: "agent",
         activeModelId: null,
         fallbackModelId: null,
       },
@@ -267,6 +262,11 @@ export function ModelsConfigPage({
   }, [applyStorePayload, initialData, showToast]);
 
   const enabledModels = useMemo(() => models.filter((m) => m.enabled), [models]);
+  const hasConfiguredApi = useMemo(
+    () => hasConfiguredLLMApi({ models }),
+    [models],
+  );
+  const effectiveMode: LLMRoutingMode = hasConfiguredApi ? settings.mode : "agent";
   const activeModel = useMemo(
     () => models.find((m) => m.id === settings.activeModelId) ?? null,
     [models, settings.activeModelId],
@@ -326,7 +326,7 @@ export function ModelsConfigPage({
         return;
       }
       applyStorePayload(res.store);
-      showToast("调用策略已更新");
+      showToast("运行模式已更新");
     } finally {
       setSavingRouting(false);
     }
@@ -662,14 +662,14 @@ export function ModelsConfigPage({
           })}
         </div>
 
-        {/* Left Column: Routing Strategy Spotlight Card */}
+        {/* Left Column: Mode Spotlight Card */}
         <aside className="flex flex-col lg:min-h-0">
           <section className="hero-obsidian flex flex-col rounded-[20px] p-5 lg:max-h-full lg:overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <span className="section-kicker">Routing Policy</span>
+                <span className="section-kicker">Mode</span>
                 <h2 className="mt-0.5 mb-0 text-[16px] font-bold tracking-[-0.01em] text-ink">
-                  调用策略与链路
+                  模式
                 </h2>
               </div>
               {savingRouting && (
@@ -680,26 +680,30 @@ export function ModelsConfigPage({
               )}
             </div>
 
-            {/* 3 Clean Mode Options */}
+            {/* 2 Mode Options */}
             <div
               className="mt-4 space-y-2.5"
               role="radiogroup"
-              aria-label="调用策略"
+              aria-label="运行模式"
             >
               {ROUTING_MODE_OPTIONS.map((option) => {
-                const selected = settings.mode === option.id;
+                const selected = effectiveMode === option.id;
+                const llmUnavailable = option.id === "llm" && !hasConfiguredApi;
                 return (
                   <button
                     key={option.id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    disabled={savingRouting}
+                    aria-disabled={llmUnavailable || undefined}
+                    disabled={savingRouting || llmUnavailable}
                     onClick={() => void updateRouting({ mode: option.id })}
                     className={`group flex w-full items-start gap-3 rounded-[13px] border px-3.5 py-3 text-left transition-all ${
-                      selected
-                        ? "border-[var(--line-tint)] bg-surface-tint shadow-xs"
-                        : "border-line bg-surface-subtle/60 hover:border-line-strong hover:bg-paper"
+                      llmUnavailable
+                        ? "cursor-not-allowed border-line bg-surface-subtle/40 opacity-60"
+                        : selected
+                          ? "border-[var(--line-tint)] bg-surface-tint shadow-xs"
+                          : "border-line bg-surface-subtle/60 hover:border-line-strong hover:bg-paper"
                     }`}
                   >
                     <span
@@ -713,8 +717,13 @@ export function ModelsConfigPage({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13.5px] font-bold text-ink">
+                        <span className="flex items-center gap-1.5 text-[13.5px] font-bold text-ink">
                           {option.label}
+                          {llmUnavailable && (
+                            <span className="rounded-full border border-line bg-paper px-1.5 py-[1px] text-[10.5px] font-medium text-muted">
+                              需先配置 API
+                            </span>
+                          )}
                         </span>
                         <span
                           className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border transition-colors ${
@@ -737,9 +746,11 @@ export function ModelsConfigPage({
 
             {/* Active / Fallback Routing Selectors */}
             <div className="mt-5 border-t border-line pt-4">
-              {settings.mode === "agent-only" ? (
+              {effectiveMode === "agent" ? (
                 <div className="rounded-[12px] border border-line bg-surface-subtle px-3.5 py-3 text-[12.5px] leading-[1.55] text-muted">
-                  当前为离线模式，所有伴学问答与测评仅由本地内置智能体处理，不消耗外部额度。
+                  {hasConfiguredApi
+                    ? "当前处于智能体模式，仅使用内置智能体处理所有伴学问答、诊断与计划，不消耗外部模型额度。"
+                    : "尚未配置可用的大模型 API，当前默认且仅能使用智能体模式。请先在右侧新增并启用模型配置。"}
                 </div>
               ) : (
                 <div className="space-y-3.5">

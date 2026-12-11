@@ -1,5 +1,6 @@
 import { NextResponse, connection } from "next/server";
 import {
+  isModelApiConfigured,
   mutateLLMStore,
   readLLMStore,
   toPublicModelConfig,
@@ -85,7 +86,7 @@ export async function PATCH(
         if (!body.enabled) {
           if (draft.settings.activeModelId === target.id) {
             const replacement = draft.models.find(
-              (m) => m.id !== target.id && m.enabled,
+              (m) => m.id !== target.id && isModelApiConfigured(m),
             );
             draft.settings.activeModelId = replacement?.id ?? null;
           }
@@ -93,6 +94,16 @@ export async function PATCH(
             draft.settings.fallbackModelId = null;
           }
         }
+      }
+
+      if (
+        draft.settings.activeModelId === target.id &&
+        !isModelApiConfigured(target)
+      ) {
+        const replacement = draft.models.find(
+          (m) => m.id !== target.id && isModelApiConfigured(m),
+        );
+        draft.settings.activeModelId = replacement?.id ?? null;
       }
 
       target.updatedAt = new Date().toISOString();
@@ -122,7 +133,7 @@ export async function DELETE(
     draft.models.splice(idx, 1);
 
     if (draft.settings.activeModelId === id) {
-      const replacement = draft.models.find((m) => m.enabled);
+      const replacement = draft.models.find((m) => isModelApiConfigured(m));
       draft.settings.activeModelId = replacement?.id ?? null;
     }
     if (draft.settings.fallbackModelId === id) {

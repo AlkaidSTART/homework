@@ -1,7 +1,11 @@
 "use client";
 
 import type { LLMModelConfig, LLMRoutingSettings, LLMStoreData } from "./llm-types";
-import { createSeedLLMStore } from "./llm-helpers";
+import {
+  createSeedLLMStore,
+  normalizeLLMStoreData,
+  resolveEffectiveRoutingMode,
+} from "./llm-helpers";
 import type {
   AgentMessage,
   AssessmentRecord,
@@ -389,7 +393,7 @@ export async function readLLMStoreDb(): Promise<LLMStoreData> {
     const idb = await openDatabase();
     const existing = await readLLMStoreRaw(idb);
     if (existing) {
-      return existing;
+      return normalizeLLMStoreData(existing);
     }
 
     const seed = createSeedLLMStore();
@@ -411,6 +415,7 @@ export async function mutateLLMStoreDb<T>(
   const task = llmWriteQueue.then(async () => {
     const draft = await readLLMStoreDb();
     const result = await mutator(draft);
+    draft.settings.mode = resolveEffectiveRoutingMode(draft);
 
     if (!isIndexedDBAvailable()) {
       memoryLLMFallback = structuredClone(draft);

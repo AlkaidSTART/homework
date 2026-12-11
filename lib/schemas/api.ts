@@ -224,11 +224,7 @@ export const LLMProviderTypeSchema = z.enum([
   "google",
 ]);
 
-export const LLMRoutingModeSchema = z.enum([
-  "llm-first",
-  "agent-with-fallback",
-  "agent-only",
-]);
+export const LLMRoutingModeSchema = z.enum(["llm", "agent"]);
 
 export const LLMModelCreateSchema = z.object({
   name: z.string().trim().min(1, "请填写模型配置名称").max(80),
